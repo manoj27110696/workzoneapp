@@ -1,0 +1,81 @@
+<div class="brief-container">
+  <div class="brief-header no-print">
+    <button kendoButton class="btn btn-secondary" (click)="back.emit()">
+      <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+    </button>
+    <div class="brief-header-actions">
+      <button kendoButton class="btn btn-secondary" (click)="regenerate()" [disabled]="generating">
+        <i class="fas fa-rotate me-2"></i>{{ generating ? 'Generating...' : 'Regenerate Brief' }}
+      </button>
+      <button kendoButton class="btn btn-primary" (click)="printBrief()">
+        <i class="fas fa-print me-2"></i>Print / Export
+      </button>
+    </div>
+  </div>
+
+  @if (generating) {
+  <div class="generating-indicator">
+    <kendo-loader type="infinite-spinner" size="medium"></kendo-loader>
+    <span>Generating AI impact brief...</span>
+  </div>
+  }
+
+  @if (brief && !generating) {
+  <div class="brief-document" id="brief-printable">
+    <!-- Cover -->
+    <div class="brief-cover">
+      <div class="dot-badge {{ project?.impactLevel === 'High' ? 'badge-danger' : project?.impactLevel === 'Medium' ? 'badge-warning' : 'badge-success' }}">
+        {{ project?.impactLevel }} Impact
+      </div>
+      <h1>{{ brief.projectName }}</h1>
+      <p class="brief-meta">
+        {{ project?.location }} &bull; {{ project?.roadSegment }}<br />
+        {{ project?.startDate }} – {{ project?.endDate }}
+      </p>
+      <p class="generated-label">AI-Generated Brief &bull; {{ brief.generatedAt | date:'medium' }}</p>
+    </div>
+
+    <!-- Impact Summary -->
+    <section class="brief-section">
+      <h2><i class="fas fa-chart-bar me-2"></i>Impact Summary</h2>
+      <p>{{ brief.impactSummary }}</p>
+    </section>
+
+    <!-- Congestion Windows -->
+    <section class="brief-section">
+      <h2><i class="fas fa-clock me-2"></i>Predicted Congestion Windows</h2>
+      <ul>
+        @for (window of brief.congestionWindows; track window) {
+        <li>{{ window }}</li>
+        }
+      </ul>
+    </section>
+
+    <!-- Detour Suggestions -->
+    <section class="brief-section">
+      <h2><i class="fas fa-route me-2"></i>Suggested Detours</h2>
+      <ul>
+        @for (detour of brief.detourSuggestions; track detour) {
+        <li>{{ detour }}</li>
+        }
+      </ul>
+    </section>
+
+    <!-- Public Notice -->
+    <section class="brief-section public-notice-section">
+      <div class="section-header-row">
+        <h2><i class="fas fa-bullhorn me-2"></i>Draft Public Notice</h2>
+        <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()" kendoTooltip title="Copy to clipboard">
+          <i class="fas fa-copy me-1"></i>Copy
+        </button>
+      </div>
+      <pre class="public-notice-text">{{ brief.publicNotice }}</pre>
+    </section>
+
+    <p class="disclaimer">
+      <i class="fas fa-circle-info me-1"></i>
+      This brief was AI-generated based on project data and is subject to review before distribution.
+    </p>
+  </div>
+  }
+</div>

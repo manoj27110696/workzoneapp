@@ -1,0 +1,44 @@
+.map-wrapper {
+  position: relative;
+  border: 1px solid #c5dce8;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.map-legend {
+  padding: 6px 12px;
+  background: #f0f6fb;
+  border-bottom: 1px solid #c5dce8;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+
+  &.high { background: red; }
+  &.medium { background: orange; }
+  &.low { background: green; }
+}
+
+.leaflet-map {
+  height: 400px;
+  width: 100%;
+}
+
+.map-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #6c757d;
+  font-size: 14px;
+  pointer-events: none;
+}

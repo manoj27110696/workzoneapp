@@ -1,0 +1,81 @@
+<form [formGroup]="form" class="project-form">
+  <h3 class="form-title">{{ project?.id ? 'Edit Project' : 'New Roadwork Project' }}</h3>
+
+  <div class="form-row">
+    <label class="form-label required">Project Name</label>
+    <kendo-textbox formControlName="projectName" placeholder="e.g. Route 9 Bridge Repair"></kendo-textbox>
+    @if (form.get('projectName')?.invalid && form.get('projectName')?.touched) {
+    <span class="field-error">Project name is required.</span>
+    }
+  </div>
+
+  <div class="form-row">
+    <label class="form-label required">Description</label>
+    <textarea kendoTextArea formControlName="description" rows="3"
+      placeholder="Describe the scope of work..."></textarea>
+    @if (form.get('description')?.invalid && form.get('description')?.touched) {
+    <span class="field-error">Description is required.</span>
+    }
+  </div>
+
+  <div class="form-two-col">
+    <div class="form-row">
+      <label class="form-label required">Location</label>
+      <kendo-textbox formControlName="location" placeholder="City, County or Address"></kendo-textbox>
+    </div>
+    <div class="form-row">
+      <label class="form-label required">Road Segment</label>
+      <kendo-textbox formControlName="roadSegment" placeholder="e.g. SR-9 between Mile 5–8"></kendo-textbox>
+    </div>
+  </div>
+
+  <div class="form-two-col">
+    <div class="form-row">
+      <label class="form-label required">Latitude</label>
+      <kendo-numerictextbox formControlName="lat" [decimals]="6" [spinners]="false"
+        placeholder="e.g. 40.7128"></kendo-numerictextbox>
+    </div>
+    <div class="form-row">
+      <label class="form-label required">Longitude</label>
+      <kendo-numerictextbox formControlName="lng" [decimals]="6" [spinners]="false"
+        placeholder="e.g. -74.0060"></kendo-numerictextbox>
+    </div>
+  </div>
+
+  <div class="form-two-col">
+    <div class="form-row">
+      <label class="form-label required">Start Date</label>
+      <kendo-datepicker formControlName="startDate" [format]="'MM/dd/yyyy'"></kendo-datepicker>
+    </div>
+    <div class="form-row">
+      <label class="form-label required">End Date</label>
+      <kendo-datepicker formControlName="endDate" [format]="'MM/dd/yyyy'"></kendo-datepicker>
+    </div>
+  </div>
+
+  <div class="form-two-col">
+    <div class="form-row">
+      <label class="form-label required">Impact Level</label>
+      <kendo-dropdownlist formControlName="impactLevel" [data]="impactLevels"></kendo-dropdownlist>
+    </div>
+    <div class="form-row">
+      <label class="form-label required">Est. Daily Traffic</label>
+      <kendo-numerictextbox formControlName="estimatedDailyTraffic" [min]="0" [spinners]="false"
+        placeholder="Vehicles per day"></kendo-numerictextbox>
+    </div>
+  </div>
+
+  <div class="form-row">
+    <label class="form-label required">Status</label>
+    <kendo-dropdownlist formControlName="status" [data]="statuses" style="width: 200px"></kendo-dropdownlist>
+  </div>
+
+  <div class="form-actions">
+    <button kendoButton class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
+      <i class="fa-regular fa-floppy-disk me-2"></i>Save Project
+    </button>
+    <button kendoButton class="btn btn-secondary" (click)="onCancel()">
+      <i class="fas fa-xmark me-2"></i>Cancel
+    </button>
+  </div>
+</form>

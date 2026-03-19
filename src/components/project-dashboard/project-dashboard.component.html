@@ -1,0 +1,71 @@
+<div class="dashboard-header">
+  <h2 class="dashboard-title">Roadwork Impact Planner</h2>
+  <div class="dashboard-actions">
+    <button kendoButton class="btn btn-primary" (click)="addProject.emit()">
+      <i class="fas fa-plus me-2"></i>Add Project
+    </button>
+    <label class="btn btn-secondary upload-btn" kendoTooltip title="Upload CSV schedule">
+      <i class="fas fa-file-csv me-2"></i>Upload CSV
+      <input type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
+    </label>
+    <button kendoButton class="btn btn-secondary" (click)="importOdotEvents()" [disabled]="importing" kendoTooltip title="Import from ODOT events JSON">
+      <i class="fas fa-download me-2"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
+    </button>
+  </div>
+</div>
+
+@if (csvError) {
+<div class="alert alert-danger">{{ csvError }}</div>
+}
+
+<kendo-grid [data]="projects" class="roadwork-grid">
+  <kendo-grid-column field="projectName" title="Project Name" [width]="200">
+    <ng-template kendoGridCellTemplate let-dataItem>
+      <strong>{{ dataItem.projectName }}</strong>
+    </ng-template>
+  </kendo-grid-column>
+  <kendo-grid-column field="location" title="Location" [width]="180"></kendo-grid-column>
+  <kendo-grid-column field="roadSegment" title="Road Segment" [width]="150"></kendo-grid-column>
+  <kendo-grid-column field="startDate" title="Start Date" [width]="110"></kendo-grid-column>
+  <kendo-grid-column field="endDate" title="End Date" [width]="110"></kendo-grid-column>
+  <kendo-grid-column field="impactLevel" title="Impact" [width]="90">
+    <ng-template kendoGridCellTemplate let-dataItem>
+      <span class="impact-badge {{ getImpactClass(dataItem.impactLevel) }}">
+        {{ dataItem.impactLevel }}
+      </span>
+    </ng-template>
+  </kendo-grid-column>
+  <kendo-grid-column field="status" title="Status" [width]="100"></kendo-grid-column>
+  <kendo-grid-column title="Actions" [width]="180">
+    <ng-template kendoGridCellTemplate let-dataItem>
+      <div class="action-buttons">
+        <button kendoButton class="btn btn-secondary edit-btn" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project">
+          <i class="fas fa-pen-to-square"></i>
+        </button>
+        <button kendoButton class="btn btn-secondary edit-btn" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief">
+          <i class="fas fa-file-alt"></i>
+        </button>
+        <button kendoButton class="btn-danger" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project">
+          <i class="fas fa-trash-alt"></i>
+        </button>
+      </div>
+    </ng-template>
+  </kendo-grid-column>
+</kendo-grid>
+
+@if (!projects.length) {
+<div class="empty-state">
+  <i class="fas fa-road fa-3x"></i>
+  <p>No roadwork projects yet. Add a project or upload a CSV schedule to get started.</p>
+</div>
+}
+
+@if (showDeleteConfirm) {
+<kendo-dialog title="Confirm Delete" [width]="420" (close)="closeDeleteDialog()">
+  <p>Are you sure you want to delete <strong>{{ projectToDelete?.projectName }}</strong>? This action cannot be undone.</p>
+  <kendo-dialog-actions>
+    <button kendoButton (click)="deleteConfirmed()" class="btn btn-primary">Yes, Delete</button>
+    <button kendoButton (click)="closeDeleteDialog()" class="btn btn-secondary">Cancel</button>
+  </kendo-dialog-actions>
+</kendo-dialog>
+}
