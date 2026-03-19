@@ -1,0 +1,52 @@
+<div class="planner-shell">
+  <nav class="planner-nav">
+    <div class="nav-brand">
+      <i class="fas fa-road me-2"></i>Roadwork Impact Planner
+    </div>
+    <div class="nav-tabs">
+      <button [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
+        (click)="setView('dashboard')">
+        <i class="fas fa-table-list me-1"></i>Projects
+      </button>
+      <button [class.active]="activeView === 'map'" (click)="setView('map')">
+        <i class="fas fa-map-location-dot me-1"></i>Map View
+      </button>
+      <button [class.active]="activeView === 'admin'" (click)="setView('admin')">
+        <i class="fas fa-gear me-1"></i>Admin
+      </button>
+    </div>
+  </nav>
+
+  <div class="planner-content">
+    @if (activeView === 'dashboard') {
+    <app-project-dashboard
+      (addProject)="showAddForm()"
+      (editProject)="showEditForm($event)"
+      (viewBrief)="showBrief($event)">
+    </app-project-dashboard>
+    }
+
+    @if (activeView === 'form') {
+    <app-project-input-form
+      [project]="selectedProject"
+      (saved)="onFormSaved($event)"
+      (cancelled)="goToDashboard()">
+    </app-project-input-form>
+    }
+
+    @if (activeView === 'brief') {
+    <app-impact-brief
+      [project]="selectedProject"
+      (back)="goToDashboard()">
+    </app-impact-brief>
+    }
+
+    @if (activeView === 'map') {
+    <app-impact-map [projects]="allProjects"></app-impact-map>
+    }
+
+    @if (activeView === 'admin') {
+    <app-admin-metadata></app-admin-metadata>
+    }
+  </div>
+</div>

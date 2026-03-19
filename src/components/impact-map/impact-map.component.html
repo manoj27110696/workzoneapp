@@ -1,0 +1,11 @@
+<div class="map-wrapper">
+  <div class="map-legend">
+    <span class="legend-dot high"></span> High Impact &nbsp;
+    <span class="legend-dot medium"></span> Medium Impact &nbsp;
+    <span class="legend-dot low"></span> Low Impact
+  </div>
+  <div #mapContainer class="leaflet-map"></div>
+  @if (!projects.length) {
+  <div class="map-empty">No projects with coordinates to display.</div>
+  }
+</div>

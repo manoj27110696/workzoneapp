@@ -1,0 +1,89 @@
+/* Global application styles */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  font-size: 14px;
+  background-color: #f4f7fa;
+  color: #1f2a44;
+}
+
+app-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+app-roadwork-planner-page {
+  display: block;
+}
+
+/* ─── Button overrides ───────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  padding: 5px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn-primary {
+  background-color: #2b6cb0;
+  border-color: #2b6cb0;
+  color: #fff !important;
+
+  &:hover:not(:disabled) {
+    background-color: #1a5490;
+    border-color: #1a5490;
+  }
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+}
+
+.btn-secondary {
+  background-color: #e2eaf3;
+  border-color: #b8d0e8;
+  color: #1f2a44 !important;
+
+  &:hover:not(:disabled) {
+    background-color: #ccdcef;
+    border-color: #9abcd8;
+  }
+}
+
+.btn-danger {
+  background: transparent;
+  border: 1px solid #dc3545;
+  color: #dc3545;
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #dc3545;
+    color: #fff;
+  }
+}
+
+/* ─── Badge helpers ──────────────────────────────────────────────── */
+
+.badge-danger  { background-color: #dc3545; color: #fff; }
+.badge-warning { background-color: #fd7e14; color: #fff; }
+.badge-success { background-color: #198754; color: #fff; }
+
+/* ─── Print ──────────────────────────────────────────────────────── */
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

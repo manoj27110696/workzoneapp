@@ -1,0 +1,134 @@
+.brief-container {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.brief-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #c5dce8;
+}
+
+.brief-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.generating-indicator {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 40px;
+  justify-content: center;
+  color: #2b6cb0;
+  font-size: 15px;
+}
+
+.brief-document {
+  border: 1px solid #c5dce8;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.brief-cover {
+  background: linear-gradient(135deg, #1a3a6b 0%, #2b6cb0 100%);
+  color: white;
+  padding: 32px 40px;
+
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    margin: 10px 0 6px;
+  }
+
+  .brief-meta {
+    font-size: 14px;
+    opacity: 0.85;
+    margin: 0 0 8px;
+  }
+
+  .generated-label {
+    font-size: 11px;
+    opacity: 0.65;
+    margin: 0;
+    font-style: italic;
+  }
+}
+
+.dot-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+
+  &.badge-danger { background: #f8d7da; color: #721c24; }
+  &.badge-warning { background: #fff3cd; color: #856404; }
+  &.badge-success { background: #d4edda; color: #155724; }
+}
+
+.brief-section {
+  padding: 24px 40px;
+  border-bottom: 1px solid #e9ecef;
+
+  h2 {
+    font-size: 16px;
+    font-weight: 700;
+    color: #2b6cb0;
+    margin-bottom: 12px;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 20px;
+
+    li {
+      margin-bottom: 6px;
+    }
+  }
+
+  p {
+    line-height: 1.7;
+    color: #333;
+  }
+}
+
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+
+  h2 { margin: 0; }
+}
+
+.public-notice-text {
+  white-space: pre-wrap;
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  padding: 16px;
+  line-height: 1.6;
+}
+
+.disclaimer {
+  padding: 14px 40px;
+  font-size: 12px;
+  color: #6c757d;
+  background: #f8f9fa;
+  margin: 0;
+  font-style: italic;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  .brief-document { border: none; }
+  .brief-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
