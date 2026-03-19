@@ -1,10 +1,15 @@
 import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { RoadworkProject } from '../models/roadwork-project.model';
 
 const STORAGE_KEY = 'roadwork_projects';
 
 @Injectable({ providedIn: 'root' })
 export class RoadworkService {
+
+  constructor(private http: HttpClient) {}
 
   getAll(): RoadworkProject[] {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -36,6 +41,40 @@ export class RoadworkService {
   delete(id: string): void {
     const updated = this.getAll().filter(p => p.id !== id);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  }
+
+  importFromEventsJson(): Observable<RoadworkProject[]> {
+    return this.http.get<any[]>('/assets/roadwork-events.json').pipe(
+      map(events => events.map(e => this.mapEventToProject(e)))
+    );
+  }
+
+  private mapEventToProject(event: any): RoadworkProject {
+    const severity = parseInt(event.Severity || '3', 10);
+    const impactLevel: 'Low' | 'Medium' | 'High' =
+      event.FullClosure ? 'High' :
+      severity >= 4 ? 'High' :
+      severity >= 3 ? 'Medium' : 'Low';
+    const loc = event.HeadLocation;
+    const roadwayName: string = loc?.RoadwayName || '';
+    const segment = loc
+      ? `${roadwayName} — ${loc.UpstreamLocation || ''} to ${loc.DownstreamLocation || ''}`
+      : roadwayName;
+    const toDateStr = (iso: string) =>
+      iso ? new Date(iso).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '';
+    return {
+      projectName: roadwayName,
+      description: event.Description || '',
+      location: loc?.County ? `${loc.County}, OH` : '',
+      roadSegment: segment,
+      lat: loc?.Latitude ?? 0,
+      lng: loc?.Longitude ?? 0,
+      startDate: toDateStr(event.ScheduleStart),
+      endDate: toDateStr(event.ScheduleEnd),
+      impactLevel,
+      estimatedDailyTraffic: 0,
+      status: event.IsActive ? 'Active' : 'Draft',
+    };
   }
 
   parseCsv(csvText: string): Partial<RoadworkProject>[] {

@@ -22,6 +22,7 @@ export class ProjectInputFormComponent implements OnInit {
   constructor(private fb: FormBuilder, private roadworkService: RoadworkService) {}
 
   ngOnInit(): void {
+    const toDate = (val: string | undefined) => val ? new Date(val) : null;
     this.form = this.fb.group({
       projectName: [this.project?.projectName ?? '', [Validators.required, Validators.maxLength(100)]],
       description: [this.project?.description ?? '', Validators.required],
@@ -29,8 +30,8 @@ export class ProjectInputFormComponent implements OnInit {
       roadSegment: [this.project?.roadSegment ?? '', Validators.required],
       lat: [this.project?.lat ?? 0, [Validators.required, Validators.min(-90), Validators.max(90)]],
       lng: [this.project?.lng ?? 0, [Validators.required, Validators.min(-180), Validators.max(180)]],
-      startDate: [this.project?.startDate ?? '', Validators.required],
-      endDate: [this.project?.endDate ?? '', Validators.required],
+      startDate: [toDate(this.project?.startDate), Validators.required],
+      endDate: [toDate(this.project?.endDate), Validators.required],
       impactLevel: [this.project?.impactLevel ?? 'Medium', Validators.required],
       estimatedDailyTraffic: [this.project?.estimatedDailyTraffic ?? 0, [Validators.required, Validators.min(0)]],
       status: [this.project?.status ?? 'Draft', Validators.required],
@@ -39,9 +40,16 @@ export class ProjectInputFormComponent implements OnInit {
 
   onSave(): void {
     if (this.form.invalid) return;
+    const raw = this.form.value;
+    const toDateStr = (val: Date | null) =>
+      val instanceof Date
+        ? val.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+        : '';
     const saved = this.roadworkService.save({
       ...this.project,
-      ...this.form.value,
+      ...raw,
+      startDate: toDateStr(raw.startDate),
+      endDate: toDateStr(raw.endDate),
     });
     this.saved.emit(saved);
   }

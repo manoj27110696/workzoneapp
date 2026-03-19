@@ -19,6 +19,8 @@ export class ProjectDashboardComponent implements OnInit {
   showDeleteConfirm = false;
   projectToDelete: RoadworkProject | null = null;
 
+  importing = false;
+
   constructor(
     private roadworkService: RoadworkService,
     private aiService: AiSummaryService
@@ -30,6 +32,21 @@ export class ProjectDashboardComponent implements OnInit {
 
   loadProjects(): void {
     this.projects = this.roadworkService.getAll();
+  }
+
+  importOdotEvents(): void {
+    this.importing = true;
+    this.roadworkService.importFromEventsJson().subscribe({
+      next: (projects) => {
+        projects.forEach(p => this.roadworkService.save(p));
+        this.loadProjects();
+        this.importing = false;
+      },
+      error: () => {
+        this.csvError = 'Failed to load ODOT events JSON.';
+        this.importing = false;
+      },
+    });
   }
 
   onCsvUpload(event: Event): void {

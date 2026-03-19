@@ -8,6 +8,9 @@
       <i class="fas fa-file-csv me-2"></i>Upload CSV
       <input type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
     </label>
+    <button kendoButton class="btn btn-secondary" (click)="importOdotEvents()" [disabled]="importing" kendoTooltip title="Import from ODOT events JSON">
+      <i class="fas fa-download me-2"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
+    </button>
   </div>
 </div>
 
