@@ -67,14 +67,14 @@
 
   <div class="form-row">
     <label class="form-label required">Status</label>
-    <kendo-dropdownlist formControlName="status" [data]="statuses" style="width: 200px"></kendo-dropdownlist>
+    <kendo-dropdownlist formControlName="status" [data]="statuses" class="status-dropdown"></kendo-dropdownlist>
   </div>
 
   <div class="form-actions">
-    <button kendoButton class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
+    <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
       <i class="fa-regular fa-floppy-disk me-2"></i>Save Project
     </button>
-    <button kendoButton class="btn btn-secondary" (click)="onCancel()">
+    <button kendoButton type="button" class="btn btn-secondary" (click)="onCancel()">
       <i class="fas fa-xmark me-2"></i>Cancel
     </button>
   </div>

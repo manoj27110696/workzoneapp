@@ -18,14 +18,17 @@ export class AdminMetadataComponent implements OnInit {
   impactLevels = ['Low', 'Medium', 'High'];
   statuses = ['Draft', 'Active', 'Completed'];
 
-  constructor(private roadworkService: RoadworkService, private fb: FormBuilder) {}
+  constructor(private roadworkService: RoadworkService, private fb: FormBuilder) { }
 
   ngOnInit(): void {
     this.loadProjects();
   }
 
   loadProjects(): void {
-    this.projects = this.roadworkService.getAll();
+    this.roadworkService.getAll().subscribe({
+      next: (projects) => this.projects = projects,
+      error: (error) => console.error('Failed to load projects', error)
+    });
   }
 
   selectProject(project: RoadworkProject): void {
@@ -44,10 +47,14 @@ export class AdminMetadataComponent implements OnInit {
 
   onSave(): void {
     if (!this.form || this.form.invalid || !this.editingProject) return;
-    const updated = this.roadworkService.save({ ...this.editingProject, ...this.form.value });
-    this.editingProject = updated;
-    this.loadProjects();
-    this.saved = true;
+    this.roadworkService.save({ ...this.editingProject, ...this.form.value }).subscribe({
+      next: (updated) => {
+        this.editingProject = updated;
+        this.loadProjects();
+        this.saved = true;
+      },
+      error: (error) => console.error('Failed to save project', error)
+    });
   }
 
   cancelEdit(): void {

@@ -1,0 +1,277 @@
+using System.Text.Json;
+using Dapper;
+using RoadworkPlanner.Api.Data;
+
+namespace RoadworkPlanner.Api.Features.Projects;
+
+public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connectionFactory) : IRoadworkProjectsRepository
+{
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        var sql = connectionFactory.Provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase)
+            ? """
+              CREATE TABLE IF NOT EXISTS roadwork_projects (
+                  id TEXT PRIMARY KEY,
+                  project_name TEXT NOT NULL,
+                  description TEXT NOT NULL,
+                  location TEXT NOT NULL,
+                  lat REAL NOT NULL,
+                  lng REAL NOT NULL,
+                  road_segment TEXT NOT NULL,
+                  start_date TEXT NOT NULL,
+                  end_date TEXT NOT NULL,
+                  impact_level TEXT NOT NULL,
+                  estimated_daily_traffic INTEGER NOT NULL,
+                  status TEXT NOT NULL,
+                  created_at TEXT NOT NULL,
+                  congestion_windows_json TEXT NOT NULL DEFAULT '[]',
+                  detour_suggestions_json TEXT NOT NULL DEFAULT '[]',
+                  impact_summary TEXT NULL,
+                  public_notice TEXT NULL
+              );
+              """
+            : """
+              CREATE TABLE IF NOT EXISTS roadwork_projects (
+                  id text PRIMARY KEY,
+                  project_name text NOT NULL,
+                  description text NOT NULL,
+                  location text NOT NULL,
+                  lat double precision NOT NULL,
+                  lng double precision NOT NULL,
+                  road_segment text NOT NULL,
+                  start_date text NOT NULL,
+                  end_date text NOT NULL,
+                  impact_level text NOT NULL,
+                  estimated_daily_traffic integer NOT NULL,
+                  status text NOT NULL,
+                  created_at text NOT NULL,
+                  congestion_windows_json text NOT NULL DEFAULT '[]',
+                  detour_suggestions_json text NOT NULL DEFAULT '[]',
+                  impact_summary text NULL,
+                  public_notice text NULL
+              );
+              """;
+
+        using var connection = connectionFactory.CreateConnection();
+        connection.Open();
+        await connection.ExecuteAsync(sql);
+    }
+
+    public async Task<IReadOnlyList<RoadworkProjectDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+                           SELECT
+                               id AS Id,
+                               project_name AS ProjectName,
+                               description AS Description,
+                               location AS Location,
+                               lat AS Lat,
+                               lng AS Lng,
+                               road_segment AS RoadSegment,
+                               start_date AS StartDate,
+                               end_date AS EndDate,
+                               impact_level AS ImpactLevel,
+                               estimated_daily_traffic AS EstimatedDailyTraffic,
+                               status AS Status,
+                               created_at AS CreatedAt,
+                               congestion_windows_json AS CongestionWindowsJson,
+                               detour_suggestions_json AS DetourSuggestionsJson,
+                               impact_summary AS ImpactSummary,
+                               public_notice AS PublicNotice
+                           FROM roadwork_projects
+                           ORDER BY created_at DESC;
+                           """;
+
+        using var connection = connectionFactory.CreateConnection();
+        connection.Open();
+        var rows = await connection.QueryAsync<RoadworkProjectRow>(sql);
+        return rows.Select(ToDto).ToList();
+    }
+
+    public async Task<RoadworkProjectDto?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+                           SELECT
+                               id AS Id,
+                               project_name AS ProjectName,
+                               description AS Description,
+                               location AS Location,
+                               lat AS Lat,
+                               lng AS Lng,
+                               road_segment AS RoadSegment,
+                               start_date AS StartDate,
+                               end_date AS EndDate,
+                               impact_level AS ImpactLevel,
+                               estimated_daily_traffic AS EstimatedDailyTraffic,
+                               status AS Status,
+                               created_at AS CreatedAt,
+                               congestion_windows_json AS CongestionWindowsJson,
+                               detour_suggestions_json AS DetourSuggestionsJson,
+                               impact_summary AS ImpactSummary,
+                               public_notice AS PublicNotice
+                           FROM roadwork_projects
+                           WHERE id = @Id
+                           LIMIT 1;
+                           """;
+
+        using var connection = connectionFactory.CreateConnection();
+        connection.Open();
+        var row = await connection.QuerySingleOrDefaultAsync<RoadworkProjectRow>(sql, new { Id = id });
+        return row is null ? null : ToDto(row);
+    }
+
+    public async Task<RoadworkProjectDto> CreateAsync(UpsertRoadworkProjectRequest request, CancellationToken cancellationToken = default)
+    {
+        var id = string.IsNullOrWhiteSpace(request.Id) ? Guid.NewGuid().ToString() : request.Id;
+        var createdAt = string.IsNullOrWhiteSpace(request.CreatedAt)
+            ? DateTime.UtcNow.ToString("O")
+            : request.CreatedAt;
+
+        const string sql = """
+                           INSERT INTO roadwork_projects (
+                               id,
+                               project_name,
+                               description,
+                               location,
+                               lat,
+                               lng,
+                               road_segment,
+                               start_date,
+                               end_date,
+                               impact_level,
+                               estimated_daily_traffic,
+                               status,
+                               created_at,
+                               congestion_windows_json,
+                               detour_suggestions_json,
+                               impact_summary,
+                               public_notice
+                           ) VALUES (
+                               @Id,
+                               @ProjectName,
+                               @Description,
+                               @Location,
+                               @Lat,
+                               @Lng,
+                               @RoadSegment,
+                               @StartDate,
+                               @EndDate,
+                               @ImpactLevel,
+                               @EstimatedDailyTraffic,
+                               @Status,
+                               @CreatedAt,
+                               @CongestionWindowsJson,
+                               @DetourSuggestionsJson,
+                               @ImpactSummary,
+                               @PublicNotice
+                           );
+                           """;
+
+        using var connection = connectionFactory.CreateConnection();
+        connection.Open();
+        await connection.ExecuteAsync(sql, BuildParameters(request, id!, createdAt!));
+
+        var created = await GetByIdAsync(id!, cancellationToken);
+        return created!;
+    }
+
+    public async Task<RoadworkProjectDto?> UpdateAsync(string id, UpsertRoadworkProjectRequest request, CancellationToken cancellationToken = default)
+    {
+        const string sql = """
+                           UPDATE roadwork_projects
+                           SET
+                               project_name = @ProjectName,
+                               description = @Description,
+                               location = @Location,
+                               lat = @Lat,
+                               lng = @Lng,
+                               road_segment = @RoadSegment,
+                               start_date = @StartDate,
+                               end_date = @EndDate,
+                               impact_level = @ImpactLevel,
+                               estimated_daily_traffic = @EstimatedDailyTraffic,
+                               status = @Status,
+                               congestion_windows_json = @CongestionWindowsJson,
+                               detour_suggestions_json = @DetourSuggestionsJson,
+                               impact_summary = @ImpactSummary,
+                               public_notice = @PublicNotice
+                           WHERE id = @Id;
+                           """;
+
+        var existing = await GetByIdAsync(id, cancellationToken);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        using var connection = connectionFactory.CreateConnection();
+        connection.Open();
+        await connection.ExecuteAsync(sql, BuildParameters(request, id, existing.CreatedAt));
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        const string sql = "DELETE FROM roadwork_projects WHERE id = @Id;";
+
+        using var connection = connectionFactory.CreateConnection();
+        connection.Open();
+        var rows = await connection.ExecuteAsync(sql, new { Id = id });
+        return rows > 0;
+    }
+
+    private static DynamicParameters BuildParameters(UpsertRoadworkProjectRequest request, string id, string createdAt)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("Id", id);
+        parameters.Add("ProjectName", request.ProjectName);
+        parameters.Add("Description", request.Description);
+        parameters.Add("Location", request.Location);
+        parameters.Add("Lat", request.Lat);
+        parameters.Add("Lng", request.Lng);
+        parameters.Add("RoadSegment", request.RoadSegment);
+        parameters.Add("StartDate", request.StartDate);
+        parameters.Add("EndDate", request.EndDate);
+        parameters.Add("ImpactLevel", request.ImpactLevel);
+        parameters.Add("EstimatedDailyTraffic", request.EstimatedDailyTraffic);
+        parameters.Add("Status", request.Status);
+        parameters.Add("CreatedAt", createdAt);
+        parameters.Add("CongestionWindowsJson", JsonSerializer.Serialize(request.CongestionWindows ?? Array.Empty<string>()));
+        parameters.Add("DetourSuggestionsJson", JsonSerializer.Serialize(request.DetourSuggestions ?? Array.Empty<string>()));
+        parameters.Add("ImpactSummary", request.ImpactSummary);
+        parameters.Add("PublicNotice", request.PublicNotice);
+        return parameters;
+    }
+
+    private static RoadworkProjectDto ToDto(RoadworkProjectRow row)
+    {
+        return new RoadworkProjectDto(
+            row.Id,
+            row.ProjectName,
+            row.Description,
+            row.Location,
+            row.Lat,
+            row.Lng,
+            row.RoadSegment,
+            row.StartDate,
+            row.EndDate,
+            row.ImpactLevel,
+            row.EstimatedDailyTraffic,
+            row.Status,
+            row.CreatedAt,
+            DeserializeList(row.CongestionWindowsJson),
+            DeserializeList(row.DetourSuggestionsJson),
+            row.ImpactSummary,
+            row.PublicNotice);
+    }
+
+    private static IReadOnlyList<string> DeserializeList(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        return JsonSerializer.Deserialize<List<string>>(json) ?? [];
+    }
+}

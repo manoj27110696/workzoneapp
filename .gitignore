@@ -1,18 +1,64 @@
-# Dependencies
+# Node dependencies
 node_modules/
+jspm_packages/
 
-# Angular build output
+# Dependency lockfiles (optional, keep local copies out of repo)
+package-lock.json*
+yarn.lock
+pnpm-lock.yaml
+
+# Angular and build artifacts
 dist/
+dist-*/
+out-tsc/
 .angular/
+.angular/cache/
+tmp/
+temp/
+build/
+coverage/
+stats/
 
-# Environment files
+# Compiled output for TypeScript incremental builds
+*.tsbuildinfo
+
+# Environment and secret config
 .env
 .env.*
 
-# Editor
-.vscode/*
-!.vscode/extensions.json
+# Angular environment files
+src/enviroments/enviroment.ts
 
-# OS
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Editor directories
+.vscode/
+!.vscode/extensions.json
+.idea/
+
+# Visual Studio & related
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+*.dbmdl
+TestResults/
+
+# Operating system files
 .DS_Store
 Thumbs.db
+
+# Archives
+*.tgz
+*.zip
+*.tar.gz
+
+# Local database artifacts
+backend/*.db
+backend/*.db-*

@@ -1,46 +1,42 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { RoadworkProject } from '../models/roadwork-project.model';
-
-const STORAGE_KEY = 'roadwork_projects';
+import { environment } from 'src/enviroments/enviroment';
 
 @Injectable({ providedIn: 'root' })
 export class RoadworkService {
+  private readonly projectsUrl = `${environment.apiBaseUrl}/projects`;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient) { }
 
-  getAll(): RoadworkProject[] {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+  getAll(): Observable<RoadworkProject[]> {
+    return this.http.get<RoadworkProject[]>(this.projectsUrl);
   }
 
-  getById(id: string): RoadworkProject | undefined {
-    return this.getAll().find(p => p.id === id);
+  getById(id: string): Observable<RoadworkProject> {
+    return this.http.get<RoadworkProject>(`${this.projectsUrl}/${id}`);
   }
 
-  save(project: RoadworkProject): RoadworkProject {
-    const all = this.getAll();
+  save(project: RoadworkProject): Observable<RoadworkProject> {
     if (project.id) {
-      const idx = all.findIndex(p => p.id === project.id);
-      if (idx > -1) {
-        all[idx] = project;
-      } else {
-        all.push(project);
-      }
-    } else {
-      project.id = crypto.randomUUID();
-      project.createdAt = new Date().toISOString();
-      all.push(project);
+      return this.http.put<RoadworkProject>(`${this.projectsUrl}/${project.id}`, project);
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-    return project;
+
+    return this.http.post<RoadworkProject>(this.projectsUrl, project);
   }
 
-  delete(id: string): void {
-    const updated = this.getAll().filter(p => p.id !== id);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  saveMany(projects: RoadworkProject[]): Observable<RoadworkProject[]> {
+    if (projects.length === 0) {
+      return of([]);
+    }
+
+    return forkJoin(projects.map(project => this.save(project)));
+  }
+
+  delete(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.projectsUrl}/${id}`);
   }
 
   importFromEventsJson(): Observable<RoadworkProject[]> {
@@ -53,8 +49,8 @@ export class RoadworkService {
     const severity = parseInt(event.Severity || '3', 10);
     const impactLevel: 'Low' | 'Medium' | 'High' =
       event.FullClosure ? 'High' :
-      severity >= 4 ? 'High' :
-      severity >= 3 ? 'Medium' : 'Low';
+        severity >= 4 ? 'High' :
+          severity >= 3 ? 'Medium' : 'Low';
     const loc = event.HeadLocation;
     const roadwayName: string = loc?.RoadwayName || '';
     const segment = loc

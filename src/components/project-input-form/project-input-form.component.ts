@@ -19,7 +19,7 @@ export class ProjectInputFormComponent implements OnInit {
   impactLevels = ['Low', 'Medium', 'High'];
   statuses = ['Draft', 'Active', 'Completed'];
 
-  constructor(private fb: FormBuilder, private roadworkService: RoadworkService) {}
+  constructor(private fb: FormBuilder, private roadworkService: RoadworkService) { }
 
   ngOnInit(): void {
     const toDate = (val: string | undefined) => val ? new Date(val) : null;
@@ -45,13 +45,16 @@ export class ProjectInputFormComponent implements OnInit {
       val instanceof Date
         ? val.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
         : '';
-    const saved = this.roadworkService.save({
+
+    this.roadworkService.save({
       ...this.project,
       ...raw,
       startDate: toDateStr(raw.startDate),
       endDate: toDateStr(raw.endDate),
+    }).subscribe({
+      next: (saved) => this.saved.emit(saved),
+      error: (error) => console.error('Failed to save project', error)
     });
-    this.saved.emit(saved);
   }
 
   onCancel(): void {

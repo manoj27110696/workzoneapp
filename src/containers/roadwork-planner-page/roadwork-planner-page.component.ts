@@ -14,15 +14,26 @@ export class RoadworkPlannerPageComponent implements OnInit {
   activeView: ActiveView = 'dashboard';
   selectedProject: RoadworkProject | null = null;
   allProjects: RoadworkProject[] = [];
+  apiStatus: 'checking' | 'connected' | 'unavailable' = 'checking';
 
-  constructor(private roadworkService: RoadworkService) {}
+  constructor(private roadworkService: RoadworkService) { }
 
   ngOnInit(): void {
-    this.allProjects = this.roadworkService.getAll();
+    this.refreshProjects();
   }
 
   refreshProjects(): void {
-    this.allProjects = this.roadworkService.getAll();
+    this.apiStatus = 'checking';
+    this.roadworkService.getAll().subscribe({
+      next: (projects) => {
+        this.allProjects = projects;
+        this.apiStatus = 'connected';
+      },
+      error: (error) => {
+        this.apiStatus = 'unavailable';
+        console.error('Failed to load projects', error);
+      }
+    });
   }
 
   showAddForm(): void {

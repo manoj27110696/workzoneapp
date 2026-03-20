@@ -1,8 +1,20 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
 .map-wrapper {
   position: relative;
   border: 1px solid #c5dce8;
   border-radius: 6px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .map-legend {
@@ -23,14 +35,30 @@
   border: 2px solid white;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 
-  &.high { background: red; }
-  &.medium { background: orange; }
-  &.low { background: green; }
+  &.high {
+    background: red;
+  }
+
+  &.medium {
+    background: orange;
+  }
+
+  &.low {
+    background: green;
+  }
 }
 
-.leaflet-map {
-  height: 400px;
+// .leaflet-map {
+//   height: 400px;
+//   width: 100%;
+// }
+
+/* Changed from .leaflet-map */
+.azure-map {
+  flex: 1 1 auto;
   width: 100%;
+  min-height: 0;
+  background-color: #f0f6fb;
 }
 
 .map-empty {

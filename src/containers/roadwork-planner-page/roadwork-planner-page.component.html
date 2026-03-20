@@ -3,41 +3,51 @@
     <div class="nav-brand">
       <i class="fas fa-road me-2"></i>Roadwork Impact Planner
     </div>
-    <div class="nav-tabs">
-      <button [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
-        (click)="setView('dashboard')">
-        <i class="fas fa-table-list me-1"></i>Projects
-      </button>
-      <button [class.active]="activeView === 'map'" (click)="setView('map')">
-        <i class="fas fa-map-location-dot me-1"></i>Map View
-      </button>
-      <button [class.active]="activeView === 'admin'" (click)="setView('admin')">
-        <i class="fas fa-gear me-1"></i>Admin
-      </button>
+    <div class="nav-actions">
+      <div class="api-status" [class.connected]="apiStatus === 'connected'"
+        [class.unavailable]="apiStatus === 'unavailable'">
+        <span class="api-status-dot"></span>
+        @if (apiStatus === 'connected') {
+        <span>API connected</span>
+        }
+        @if (apiStatus === 'checking') {
+        <span>Checking API...</span>
+        }
+        @if (apiStatus === 'unavailable') {
+        <span>API unavailable</span>
+        }
+      </div>
+
+      <div class="nav-tabs">
+        <button type="button"
+          [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
+          (click)="setView('dashboard')">
+          <i class="fas fa-table-list me-1"></i>Projects
+        </button>
+        <button type="button" [class.active]="activeView === 'map'" (click)="setView('map')">
+          <i class="fas fa-map-location-dot me-1"></i>Map View
+        </button>
+        <button type="button" [class.active]="activeView === 'admin'" (click)="setView('admin')">
+          <i class="fas fa-gear me-1"></i>Admin
+        </button>
+      </div>
     </div>
   </nav>
 
   <div class="planner-content">
     @if (activeView === 'dashboard') {
-    <app-project-dashboard
-      (addProject)="showAddForm()"
-      (editProject)="showEditForm($event)"
+    <app-project-dashboard (addProject)="showAddForm()" (editProject)="showEditForm($event)"
       (viewBrief)="showBrief($event)">
     </app-project-dashboard>
     }
 
     @if (activeView === 'form') {
-    <app-project-input-form
-      [project]="selectedProject"
-      (saved)="onFormSaved($event)"
-      (cancelled)="goToDashboard()">
+    <app-project-input-form [project]="selectedProject" (saved)="onFormSaved($event)" (cancelled)="goToDashboard()">
     </app-project-input-form>
     }
 
     @if (activeView === 'brief') {
-    <app-impact-brief
-      [project]="selectedProject"
-      (back)="goToDashboard()">
+    <app-impact-brief [project]="selectedProject" (back)="goToDashboard()">
     </app-impact-brief>
     }
 
