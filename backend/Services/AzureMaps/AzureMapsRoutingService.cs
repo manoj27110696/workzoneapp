@@ -78,6 +78,6 @@ internal sealed record AzureRoute(
 internal sealed record AzureRouteLeg(
     [property: JsonPropertyName("points")] AzureRoutePoint[]? Points);
 
-internal sealed record AzureRoutePoint(
+public sealed record AzureRoutePoint(
     [property: JsonPropertyName("latitude")] double Latitude,
     [property: JsonPropertyName("longitude")] double Longitude);
