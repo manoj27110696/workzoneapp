@@ -264,10 +264,15 @@ $error-red:        #c0392b;
   gap: 10px;
   margin-top: 16px;
 
-  .link-muted {
+  .link-muted,
+  .link-button {
     font-size: 13px;
     color: $odot-green;
     text-decoration: none;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
     &:hover { text-decoration: underline; }
   }
 
@@ -301,6 +306,14 @@ $error-red:        #c0392b;
     text-decoration: none;
     &:hover { text-decoration: underline; }
   }
+
+  .footer-button {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+  }
 }
 
 // ── Responsive ───────────────────────────────────────────────────
@@ -310,4 +323,9 @@ $error-red:        #c0392b;
   .login-form { padding-left: 22px; padding-right: 22px; }
   .app-title { font-size: 24px; }
   .odot-logo-img { width: 240px; max-width: 100%; }
+  .login-footer {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 12px;
+  }
 }

@@ -60,3 +60,21 @@ textarea[kendoTextArea] {
 .status-dropdown {
   width: 200px;
 }
+
+@media (max-width: 768px) {
+  .project-form {
+    padding: 16px;
+  }
+
+  .form-two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .status-dropdown {
+    width: 100%;
+  }
+}

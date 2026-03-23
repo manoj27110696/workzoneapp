@@ -14,6 +14,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   @Input() focusedProject: RoadworkProject | null = null;
   @ViewChild('mapContainer') mapContainer!: ElementRef;
   displayedProjectsCount = 0;
+  displayedProjects: RoadworkProject[] = [];
+  mapStatusMessage = '';
 
   private map!: atlas.Map;
   private dataSource!: atlas.source.DataSource;
@@ -185,6 +187,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       ? this.filterToFocusedProject(plottedProjects)
       : plottedProjects;
 
+    this.displayedProjects = projectsToRender;
     this.displayedProjectsCount = projectsToRender.length;
 
     projectsToRender.forEach(project => {
@@ -494,6 +497,11 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     }
 
     return properties.status === 'Active' ? 'Active' : 'Planned';
+  }
+
+  focusProjectFromList(project: RoadworkProject): void {
+    this.showWorkZone(project);
+    this.mapStatusMessage = `Focused map on ${project.projectName}.`;
   }
 
   private showWorkZone(properties: Partial<RoadworkProject>): void {

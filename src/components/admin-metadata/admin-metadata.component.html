@@ -1,22 +1,22 @@
 <div class="admin-layout">
-  <div class="admin-sidebar">
-    <h3 class="sidebar-title"><i class="fas fa-list me-2"></i>Projects</h3>
+  <aside class="admin-sidebar" aria-labelledby="admin-projects-title">
+    <h3 class="sidebar-title" id="admin-projects-title"><i class="fas fa-list me-2" aria-hidden="true"></i>Projects</h3>
     @for (project of projects; track project.id) {
-    <div class="project-item" [class.selected]="editingProject?.id === project.id"
-      (click)="selectProject(project)">
+    <button type="button" class="project-item" [class.selected]="editingProject?.id === project.id"
+      (click)="selectProject(project)" [attr.aria-current]="editingProject?.id === project.id ? 'true' : null">
       <strong>{{ project.projectName }}</strong>
       <span class="project-status">{{ project.status }}</span>
-    </div>
+    </button>
     }
     @if (!projects.length) {
-    <p class="no-projects">No projects found.</p>
+    <p class="no-projects" role="status">No projects found.</p>
     }
-  </div>
+  </aside>
 
-  <div class="admin-content">
+  <section class="admin-content" aria-live="polite">
     @if (!editingProject) {
     <div class="admin-placeholder">
-      <i class="fas fa-pen-to-square fa-3x"></i>
+      <i class="fas fa-pen-to-square fa-3x" aria-hidden="true"></i>
       <p>Select a project from the list to edit its metadata.</p>
     </div>
     }
@@ -26,56 +26,56 @@
       <div class="admin-form-header">
         <h3>Editing: {{ editingProject.projectName }}</h3>
         @if (saved) {
-        <span class="save-confirmation"><i class="fas fa-check-circle me-1"></i>Saved successfully</span>
+        <span class="save-confirmation" role="status"><i class="fas fa-check-circle me-1" aria-hidden="true"></i>Saved successfully</span>
         }
       </div>
 
       <div class="form-row">
-        <label class="form-label required">Project Name</label>
-        <kendo-textbox formControlName="projectName"></kendo-textbox>
+        <label class="form-label required" for="admin-projectName">Project Name</label>
+        <kendo-textbox id="admin-projectName" formControlName="projectName"></kendo-textbox>
       </div>
 
       <div class="form-row">
-        <label class="form-label required">Description</label>
-        <textarea kendoTextArea formControlName="description" rows="3"></textarea>
+        <label class="form-label required" for="admin-description">Description</label>
+        <textarea id="admin-description" kendoTextArea formControlName="description" rows="3"></textarea>
       </div>
 
       <div class="form-two-col">
         <div class="form-row">
-          <label class="form-label required">Location</label>
-          <kendo-textbox formControlName="location"></kendo-textbox>
+          <label class="form-label required" for="admin-location">Location</label>
+          <kendo-textbox id="admin-location" formControlName="location"></kendo-textbox>
         </div>
         <div class="form-row">
-          <label class="form-label required">Road Segment</label>
-          <kendo-textbox formControlName="roadSegment"></kendo-textbox>
+          <label class="form-label required" for="admin-roadSegment">Road Segment</label>
+          <kendo-textbox id="admin-roadSegment" formControlName="roadSegment"></kendo-textbox>
         </div>
       </div>
 
       <div class="form-two-col">
         <div class="form-row">
-          <label class="form-label required">Impact Level</label>
-          <kendo-dropdownlist formControlName="impactLevel" [data]="impactLevels"></kendo-dropdownlist>
+          <label class="form-label required" for="admin-impactLevel">Impact Level</label>
+          <kendo-dropdownlist id="admin-impactLevel" formControlName="impactLevel" [data]="impactLevels"></kendo-dropdownlist>
         </div>
         <div class="form-row">
-          <label class="form-label required">Status</label>
-          <kendo-dropdownlist formControlName="status" [data]="statuses"></kendo-dropdownlist>
+          <label class="form-label required" for="admin-status">Status</label>
+          <kendo-dropdownlist id="admin-status" formControlName="status" [data]="statuses"></kendo-dropdownlist>
         </div>
       </div>
 
       <div class="form-row">
-        <label class="form-label required">Estimated Daily Traffic</label>
-        <kendo-numerictextbox formControlName="estimatedDailyTraffic" [min]="0" [spinners]="false" style="width: 200px"></kendo-numerictextbox>
+        <label class="form-label required" for="admin-estimatedDailyTraffic">Estimated Daily Traffic</label>
+        <kendo-numerictextbox id="admin-estimatedDailyTraffic" formControlName="estimatedDailyTraffic" [min]="0" [spinners]="false" style="width: 200px"></kendo-numerictextbox>
       </div>
 
       <div class="form-actions">
         <button kendoButton class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
-          <i class="fa-regular fa-floppy-disk me-2"></i>Save Changes
+          <i class="fa-regular fa-floppy-disk me-2" aria-hidden="true"></i>Save Changes
         </button>
         <button kendoButton class="btn btn-secondary" (click)="cancelEdit()">
-          <i class="fas fa-xmark me-2"></i>Cancel
+          <i class="fas fa-xmark me-2" aria-hidden="true"></i>Cancel
         </button>
       </div>
     </form>
     }
-  </div>
+  </section>
 </div>

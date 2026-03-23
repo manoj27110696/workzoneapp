@@ -1,24 +1,26 @@
+<section class="dashboard-shell" aria-labelledby="dashboard-title">
 <div class="dashboard-header">
-  <h2 class="dashboard-title">Roadwork Impact Planner</h2>
-  <div class="dashboard-actions">
+  <h2 class="dashboard-title" id="dashboard-title">Roadwork Impact Planner</h2>
+  <div class="dashboard-actions" aria-label="Project actions">
     <button kendoButton class="btn btn-primary" (click)="addProject.emit()">
-      <i class="fas fa-plus me-2"></i>Add Project
+      <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
     </button>
-    <label class="btn btn-secondary upload-btn" kendoTooltip title="Upload CSV schedule">
-      <i class="fas fa-file-csv me-2"></i>Upload CSV
-      <input type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
+    <label class="btn btn-secondary upload-btn" for="csv-upload" kendoTooltip title="Upload CSV schedule">
+      <i class="fas fa-file-csv me-2" aria-hidden="true"></i>Upload CSV
     </label>
-    <button kendoButton class="btn btn-secondary" (click)="importOdotEvents()" [disabled]="importing" kendoTooltip title="Import from ODOT events JSON">
-      <i class="fas fa-download me-2"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
+    <input id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" aria-label="Upload roadwork projects CSV file" />
+    <button kendoButton class="btn btn-secondary" (click)="importOdotEvents()" [disabled]="importing" [attr.aria-busy]="importing" kendoTooltip title="Import from ODOT events JSON">
+      <i class="fas fa-download me-2" aria-hidden="true"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
     </button>
   </div>
 </div>
 
 @if (csvError) {
-<div class="alert alert-danger">{{ csvError }}</div>
+<div class="alert alert-danger" role="alert" aria-live="assertive">{{ csvError }}</div>
 }
 
-<kendo-grid [data]="projects" class="roadwork-grid">
+<div class="roadwork-grid-shell" tabindex="0" aria-label="Project table container">
+<kendo-grid [data]="projects" class="roadwork-grid" aria-label="Roadwork projects table">
   <kendo-grid-column field="projectName" title="Project Name" [width]="200">
     <ng-template kendoGridCellTemplate let-dataItem>
       <strong>{{ dataItem.projectName }}</strong>
@@ -39,23 +41,24 @@
   <kendo-grid-column title="Actions" [width]="180">
     <ng-template kendoGridCellTemplate let-dataItem>
       <div class="action-buttons">
-        <button kendoButton class="btn btn-secondary edit-btn" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project">
-          <i class="fas fa-pen-to-square"></i>
+        <button kendoButton class="btn btn-secondary edit-btn" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project" [attr.aria-label]="'Edit ' + dataItem.projectName">
+          <i class="fas fa-pen-to-square" aria-hidden="true"></i>
         </button>
-        <button kendoButton class="btn btn-secondary edit-btn" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief">
-          <i class="fas fa-file-alt"></i>
+        <button kendoButton class="btn btn-secondary edit-btn" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief" [attr.aria-label]="'Generate impact brief for ' + dataItem.projectName">
+          <i class="fas fa-file-alt" aria-hidden="true"></i>
         </button>
-        <button kendoButton class="btn-danger" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project">
-          <i class="fas fa-trash-alt"></i>
+        <button kendoButton class="btn-danger" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project" [attr.aria-label]="'Delete ' + dataItem.projectName">
+          <i class="fas fa-trash-alt" aria-hidden="true"></i>
         </button>
       </div>
     </ng-template>
   </kendo-grid-column>
 </kendo-grid>
+</div>
 
 @if (!projects.length) {
-<div class="empty-state">
-  <i class="fas fa-road fa-3x"></i>
+<div class="empty-state" role="status" aria-live="polite">
+  <i class="fas fa-road fa-3x" aria-hidden="true"></i>
   <p>No roadwork projects yet. Add a project or upload a CSV schedule to get started.</p>
 </div>
 }
@@ -69,3 +72,4 @@
   </kendo-dialog-actions>
 </kendo-dialog>
 }
+</section>
