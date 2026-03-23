@@ -31,6 +31,14 @@
           <i class="fas fa-gear me-1"></i>Admin
         </button>
       </div>
+      <div class="nav-user">
+        <span class="nav-username" *ngIf="username">
+          <i class="fas fa-circle-user me-1"></i>{{ username }}
+        </span>
+        <button type="button" class="btn-logout" (click)="logout()">
+          <i class="fas fa-right-from-bracket me-1"></i>Sign Out
+        </button>
+      </div>
     </div>
   </nav>
 

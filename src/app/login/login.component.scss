@@ -1,0 +1,313 @@
+// ── ODOT colour tokens ───────────────────────────────────────────
+$odot-green:       #00703c;
+$odot-green-dark:  #005a2e;
+$odot-green-light: #e6f4ec;
+$ohio-red:         #c8102e;
+$text-primary:     #1a1a2e;
+$text-muted:       #5a6272;
+$border:           #d0d7e3;
+$bg-page:          #dce9f3;
+$bg-card:          #ffffff;
+$input-bg:         #f7f9fc;
+$error-red:        #c0392b;
+
+// ── Page shell ───────────────────────────────────────────────────
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, #cfe0ef 0%, #dce9f3 50%, #c7daea 100%);
+  padding: 24px 16px 64px;
+  position: relative;
+  overflow: hidden;
+}
+
+// ── Decorative road-stripe accents ───────────────────────────────
+.road-accent {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: repeating-linear-gradient(
+    to right,
+    $odot-green 0,
+    $odot-green 40px,
+    transparent 40px,
+    transparent 60px
+  );
+
+  &.top  { top: 0; }
+  &.bottom { bottom: 48px; }
+}
+
+// ── Card ─────────────────────────────────────────────────────────
+.login-card {
+  background: $bg-card;
+  border-radius: 10px;
+  box-shadow: 0 6px 32px rgba(0, 80, 40, 0.13), 0 2px 8px rgba(0,0,0,0.06);
+  width: 100%;
+  max-width: 480px;
+  overflow: hidden;
+}
+
+// ── Brand header ─────────────────────────────────────────────────
+.brand-header {
+  background: linear-gradient(135deg, #f9fafb 0%, #f1f7f4 100%);
+  border-bottom: 3px solid $odot-green;
+  padding: 28px 36px 22px;
+  text-align: center;
+}
+
+.logo-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.odot-logo-circle {
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0,80,40,0.2));
+}
+
+.odot-logo-img {
+  display: block;
+  width: 280px;
+  max-width: 100%;
+  height: auto;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.ohio-script {
+  font-family: 'Georgia', 'Times New Roman', serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: $ohio-red;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -0.5px;
+}
+
+.dept-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: $text-primary;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  line-height: 1.3;
+  max-width: 160px;
+}
+
+.divider-line {
+  height: 1px;
+  background: $border;
+  margin: 0 0 18px;
+}
+
+.app-title {
+  font-size: 30px;
+  font-weight: 300;
+  color: $text-primary;
+  margin: 0 0 6px;
+  letter-spacing: -0.5px;
+
+  .title-accent {
+    font-weight: 800;
+    color: $odot-green;
+  }
+}
+
+.app-subtitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: $text-primary;
+  margin: 0 0 8px;
+}
+
+.app-description {
+  font-size: 13px;
+  color: $text-muted;
+  margin: 0;
+  line-height: 1.55;
+}
+
+// ── Login form ───────────────────────────────────────────────────
+.login-form {
+  padding: 28px 36px 32px;
+}
+
+.form-group {
+  margin-bottom: 18px;
+
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: $text-primary;
+    margin-bottom: 6px;
+  }
+}
+
+.input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  .input-icon {
+    position: absolute;
+    left: 12px;
+    color: $text-muted;
+    font-size: 14px;
+    pointer-events: none;
+  }
+
+  input {
+    width: 100%;
+    padding: 10px 38px 10px 36px;
+    background: $input-bg;
+    border: 1.5px solid $border;
+    border-radius: 6px;
+    font-size: 14px;
+    color: $text-primary;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-sizing: border-box;
+
+    &::placeholder { color: #b0b9c8; }
+
+    &:focus {
+      outline: none;
+      border-color: $odot-green;
+      box-shadow: 0 0 0 3px rgba(0, 112, 60, 0.12);
+      background: #fff;
+    }
+
+    &.is-invalid {
+      border-color: $error-red;
+      &:focus { box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.12); }
+    }
+  }
+
+  .toggle-pw {
+    position: absolute;
+    right: 10px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: $text-muted;
+    padding: 4px;
+    font-size: 14px;
+    transition: color 0.15s;
+    &:hover { color: $odot-green; }
+  }
+}
+
+.field-error {
+  margin-top: 5px;
+  font-size: 12px;
+  color: $error-red;
+}
+
+.error-alert {
+  background: #fdf0f0;
+  border: 1px solid #f5c6c6;
+  border-radius: 6px;
+  color: $error-red;
+  font-size: 13px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+// ── Sign-in button ───────────────────────────────────────────────
+.btn-sign-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  background: $odot-green;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  letter-spacing: 0.3px;
+  transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+  box-shadow: 0 3px 10px rgba(0, 112, 60, 0.25);
+
+  &:hover {
+    background: $odot-green-dark;
+    box-shadow: 0 5px 16px rgba(0, 112, 60, 0.35);
+    transform: translateY(-1px);
+  }
+
+  &:active { transform: translateY(0); }
+}
+
+// ── Form links ───────────────────────────────────────────────────
+.form-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+
+  .link-muted {
+    font-size: 13px;
+    color: $odot-green;
+    text-decoration: none;
+    &:hover { text-decoration: underline; }
+  }
+
+  .dot-sep {
+    color: $border;
+    font-size: 16px;
+    line-height: 1;
+  }
+}
+
+// ── Footer ───────────────────────────────────────────────────────
+.login-footer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: $text-muted;
+  background: rgba(255,255,255,0.55);
+  backdrop-filter: blur(4px);
+
+  .sep { color: $border; }
+
+  .footer-link {
+    color: $odot-green;
+    text-decoration: none;
+    &:hover { text-decoration: underline; }
+  }
+}
+
+// ── Responsive ───────────────────────────────────────────────────
+@media (max-width: 520px) {
+  .login-card { border-radius: 0; }
+  .brand-header,
+  .login-form { padding-left: 22px; padding-right: 22px; }
+  .app-title { font-size: 24px; }
+  .odot-logo-img { width: 240px; max-width: 100%; }
+}

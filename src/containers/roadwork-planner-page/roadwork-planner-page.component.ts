@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { RoadworkProject } from '../../models/roadwork-project.model';
 import { RoadworkService } from '../../services/roadwork.service';
+import { AuthService } from '../../app/services/auth.service';
 
 type ActiveView = 'dashboard' | 'form' | 'map' | 'brief' | 'admin';
 
@@ -16,9 +17,16 @@ export class RoadworkPlannerPageComponent implements OnInit {
   allProjects: RoadworkProject[] = [];
   apiStatus: 'checking' | 'connected' | 'unavailable' = 'checking';
 
-  constructor(private roadworkService: RoadworkService) { }
+  username = '';
+
+  constructor(private roadworkService: RoadworkService, private auth: AuthService) { }
+
+  logout(): void {
+    this.auth.logout();
+  }
 
   ngOnInit(): void {
+    this.username = this.auth.getUsername();
     this.refreshProjects();
   }
 

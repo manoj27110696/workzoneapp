@@ -1,0 +1,101 @@
+<div class="login-page">
+  <!-- Background decorative lines (road-inspired) -->
+  <div class="road-accent top"></div>
+  <div class="road-accent bottom"></div>
+
+  <div class="login-card">
+
+    <!-- Header branding -->
+    <div class="brand-header">
+      <div class="logo-area">
+        <div class="odot-logo-circle">
+          <img
+            src="/assets/Zephyr-Ohio-Horizontal-RGB.png"
+            alt="Ohio Department of Transportation logo"
+            class="odot-logo-img"
+            loading="eager"
+            decoding="sync"
+          />
+        </div>
+      </div>
+      <div class="divider-line"></div>
+      <h1 class="app-title">
+        <span class="title-accent">Roadwork</span> Impact Planner
+      </h1>
+      <p class="app-subtitle">Welcome to the ODOT Roadwork Impact Planner application.</p>
+      <p class="app-description">
+        This system helps district planners analyze, document, and communicate the traffic
+        and community impact of active road construction projects across Ohio.
+      </p>
+    </div>
+
+    <!-- Login form -->
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate class="login-form">
+
+      <div class="form-group">
+        <label for="username">Username</label>
+        <div class="input-wrapper">
+          <i class="fa fa-user input-icon"></i>
+          <input
+            id="username"
+            type="text"
+            formControlName="username"
+            placeholder="Enter your username"
+            autocomplete="username"
+            [class.is-invalid]="form.get('username')!.invalid && form.get('username')!.touched"
+          />
+        </div>
+        <div class="field-error" *ngIf="form.get('username')!.invalid && form.get('username')!.touched">
+          Username is required.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <div class="input-wrapper">
+          <i class="fa fa-lock input-icon"></i>
+          <input
+            id="password"
+            [type]="showPassword ? 'text' : 'password'"
+            formControlName="password"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            [class.is-invalid]="form.get('password')!.invalid && form.get('password')!.touched"
+          />
+          <button type="button" class="toggle-pw" (click)="showPassword = !showPassword" tabindex="-1">
+            <i class="fa" [class.fa-eye]="!showPassword" [class.fa-eye-slash]="showPassword"></i>
+          </button>
+        </div>
+        <div class="field-error" *ngIf="form.get('password')!.invalid && form.get('password')!.touched">
+          Password is required.
+        </div>
+      </div>
+
+      <div class="error-alert" *ngIf="errorMessage">
+        <i class="fa fa-exclamation-circle"></i> {{ errorMessage }}
+      </div>
+
+      <button type="submit" class="btn-sign-in">
+        <i class="fa fa-sign-in"></i> Sign In
+      </button>
+
+      <div class="form-links">
+        <a href="#" class="link-muted">Forgot Password</a>
+        <span class="dot-sep">·</span>
+        <a href="#" class="link-muted">Forgot Username</a>
+      </div>
+    </form>
+
+  </div>
+
+  <!-- Footer -->
+  <footer class="login-footer">
+    <span>© 2026 Ohio Department of Transportation</span>
+    <span class="sep">|</span>
+    <span>State of Ohio</span>
+    <span class="sep">|</span>
+    <a href="#" class="footer-link">Privacy Policy</a>
+    <span class="sep">|</span>
+    <a href="#" class="footer-link">Accessibility</a>
+  </footer>
+</div>
