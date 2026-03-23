@@ -119,18 +119,12 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       });
       this.map.layers.add(pointIconLayer);
 
-      // Show project details on hover over point markers.
+      // Keep hover lightweight so the interactive popup can be used without closing.
       this.map.events.add('mouseenter', pointIconLayer, (e: atlas.MapMouseEvent) => {
-        if (!e.shapes || e.shapes.length === 0) {
-          return;
-        }
-
-        const shape = e.shapes[0] as atlas.Shape;
-        this.openProjectPopup(shape);
         this.map.getCanvasContainer().style.cursor = 'pointer';
       });
 
-      // Also support click-to-open for accessibility and easier interaction.
+      // Click opens the interactive construction info card.
       this.map.events.add('click', pointIconLayer, (e: atlas.MapMouseEvent) => {
         if (!e.shapes || e.shapes.length === 0) {
           return;
@@ -151,8 +145,13 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       });
 
       this.map.events.add('mouseleave', pointIconLayer, () => {
-        this.popup.close();
         this.map.getCanvasContainer().style.cursor = 'grab';
+      });
+
+      this.map.events.add('click', (e: atlas.MapMouseEvent) => {
+        if (!e.shapes || e.shapes.length === 0) {
+          this.popup.close();
+        }
       });
 
       this.updateData();
@@ -319,25 +318,197 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   }
 
   private openProjectPopup(shape: atlas.Shape, position?: atlas.data.Position): void {
-    const properties = shape.getProperties();
     const popupPosition = position ?? (shape.getCoordinates() as atlas.data.Position);
-    const trafficState = this.map.getTraffic();
-    const trafficSummary = trafficState.incidents
-      ? 'Live traffic + incidents enabled'
-      : 'Live traffic enabled';
-
     this.popup.setOptions({
-      content: `<div style="padding:10px;min-width:230px;line-height:1.4;">
-                  <strong>${properties['projectName'] ?? 'Roadwork Project'}</strong><br/>
-                  ${properties['location'] ?? 'Ohio'}<br/>
-                  Segment: ${properties['roadSegment'] ?? 'N/A'}<br/>
-                  Impact: <b>${properties['impactLevel'] ?? 'Unknown'}</b><br/>
-                  ${properties['startDate'] ?? ''} – ${properties['endDate'] ?? ''}<br/>
-                  <small>${trafficSummary}</small>
-                </div>`,
+      content: this.buildPopupContent(shape, popupPosition, false),
       position: popupPosition,
-      pixelOffset: [140, -18]
+      pixelOffset: [190, -28],
+      closeButton: false
     });
     this.popup.open(this.map);
+  }
+
+  private buildPopupContent(
+    shape: atlas.Shape,
+    popupPosition: atlas.data.Position,
+    expanded: boolean
+  ): HTMLElement {
+    const properties = shape.getProperties() as Partial<RoadworkProject>;
+    const category = this.getPopupCategory(properties);
+    const routeStatus = this.getPopupRouteStatus(properties);
+    const location = properties.location || properties.roadSegment || 'Ohio';
+    const description = properties.description || 'No additional construction details are available.';
+
+    const container = document.createElement('div');
+    container.style.width = '340px';
+    container.style.maxWidth = '340px';
+    container.style.borderRadius = '6px';
+    container.style.overflow = 'hidden';
+    container.style.boxShadow = '0 16px 30px rgba(0, 0, 0, 0.28)';
+    container.style.fontFamily = 'Segoe UI, Arial, sans-serif';
+    container.style.color = '#ffffff';
+    container.style.background = 'linear-gradient(180deg, #5a5a5a 0%, #323232 100%)';
+    container.style.whiteSpace = 'normal';
+    container.style.overflowWrap = 'anywhere';
+
+    const header = document.createElement('div');
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.justifyContent = 'space-between';
+    header.style.padding = '14px 16px';
+    header.style.background = '#ef3b2d';
+    header.style.textTransform = 'uppercase';
+    header.style.fontWeight = '800';
+    header.style.letterSpacing = '0.04em';
+    header.style.fontSize = '14px';
+
+    const title = document.createElement('div');
+    title.textContent = 'Construction';
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.textContent = '×';
+    closeButton.style.border = '0';
+    closeButton.style.background = 'transparent';
+    closeButton.style.color = '#ffffff';
+    closeButton.style.fontSize = '28px';
+    closeButton.style.lineHeight = '1';
+    closeButton.style.cursor = 'pointer';
+    closeButton.style.padding = '0';
+    closeButton.addEventListener('click', () => this.popup.close());
+
+    header.append(title, closeButton);
+
+    const body = document.createElement('div');
+    body.style.padding = '16px';
+    body.style.fontSize = '14px';
+    body.style.lineHeight = '1.45';
+    body.style.whiteSpace = 'normal';
+    body.style.overflowWrap = 'anywhere';
+
+    body.append(
+      this.createPopupRow('Category', category),
+      this.createPopupRow('Location', location),
+      this.createPopupRow('Route Status', routeStatus),
+      this.createPopupRow('Est End Date', properties.endDate || 'TBD')
+    );
+
+    if (expanded) {
+      body.append(this.createPopupRow('Description', description));
+    }
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.textContent = expanded ? 'Less' : 'More';
+    toggle.style.display = 'block';
+    toggle.style.marginTop = expanded ? '10px' : '12px';
+    toggle.style.padding = '0';
+    toggle.style.border = '0';
+    toggle.style.background = 'transparent';
+    toggle.style.color = '#ffffff';
+    toggle.style.textDecoration = 'underline';
+    toggle.style.fontWeight = '700';
+    toggle.style.cursor = 'pointer';
+    toggle.addEventListener('click', () => {
+      this.popup.setOptions({
+        content: this.buildPopupContent(shape, popupPosition, !expanded),
+        position: popupPosition,
+        pixelOffset: [190, -28],
+        closeButton: false
+      });
+      this.popup.open(this.map);
+    });
+    body.append(toggle);
+
+    const divider = document.createElement('div');
+    divider.style.height = '1px';
+    divider.style.margin = '16px 0';
+    divider.style.background = 'rgba(255, 255, 255, 0.45)';
+    body.append(divider);
+
+    const workZoneButton = document.createElement('button');
+    workZoneButton.type = 'button';
+    workZoneButton.textContent = 'SHOW WORK ZONE';
+    workZoneButton.style.width = '100%';
+    workZoneButton.style.padding = '12px 16px';
+    workZoneButton.style.border = '1px solid rgba(255, 255, 255, 0.8)';
+    workZoneButton.style.background = 'transparent';
+    workZoneButton.style.color = '#ffffff';
+    workZoneButton.style.fontSize = '13px';
+    workZoneButton.style.fontWeight = '700';
+    workZoneButton.style.cursor = 'pointer';
+    workZoneButton.style.letterSpacing = '0.02em';
+    workZoneButton.addEventListener('click', () => {
+      this.showWorkZone(properties);
+      this.popup.setOptions({
+        content: this.buildPopupContent(shape, popupPosition, expanded),
+        position: popupPosition,
+        pixelOffset: [190, -28],
+        closeButton: false
+      });
+      this.popup.open(this.map);
+    });
+    body.append(workZoneButton);
+
+    container.append(header, body);
+    return container;
+  }
+
+  private createPopupRow(label: string, value: string): HTMLElement {
+    const row = document.createElement('p');
+    row.style.margin = '0 0 10px';
+    row.style.whiteSpace = 'normal';
+    row.style.overflowWrap = 'anywhere';
+    row.style.wordBreak = 'break-word';
+
+    const labelEl = document.createElement('strong');
+    labelEl.textContent = `${label}: `;
+
+    const valueEl = document.createElement('span');
+    valueEl.textContent = value;
+    valueEl.style.whiteSpace = 'normal';
+    valueEl.style.overflowWrap = 'anywhere';
+    valueEl.style.wordBreak = 'break-word';
+
+    row.append(labelEl, valueEl);
+    return row;
+  }
+
+  private getPopupCategory(properties: Partial<RoadworkProject>): string {
+    const statusLabel = properties.status === 'Completed'
+      ? 'Completed'
+      : properties.status === 'Active'
+        ? 'Active'
+        : 'Planned';
+
+    return `Road Work - ${statusLabel}`;
+  }
+
+  private getPopupRouteStatus(properties: Partial<RoadworkProject>): string {
+    if (properties.status === 'Completed') {
+      return 'Completed';
+    }
+
+    if ((properties.impactLevel || '').toLowerCase() === 'high') {
+      return 'Closed';
+    }
+
+    return properties.status === 'Active' ? 'Active' : 'Planned';
+  }
+
+  private showWorkZone(properties: Partial<RoadworkProject>): void {
+    const routePath = this.getRoutePath(properties as RoadworkProject);
+    if (routePath.length < 2) {
+      return;
+    }
+
+    const routeBounds = atlas.data.BoundingBox.fromData([
+      new atlas.data.Feature(new atlas.data.LineString(routePath))
+    ]);
+
+    this.map.setCamera({
+      bounds: routeBounds,
+      padding: 120
+    });
   }
 }
