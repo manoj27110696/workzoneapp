@@ -70,6 +70,7 @@ export class RoadworkService {
       impactLevel,
       estimatedDailyTraffic: 0,
       status: event.IsActive ? 'Active' : 'Draft',
+      workZoneLines: event.WorkZoneLines ?? [],
     };
   }
 

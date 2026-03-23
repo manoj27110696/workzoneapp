@@ -1,3 +1,7 @@
+export interface WorkZoneLine {
+  Polyline: [number, number][];
+}
+
 export interface RoadworkProject {
   id?: string;
   projectName: string;
@@ -17,6 +21,7 @@ export interface RoadworkProject {
   detourSuggestions?: string[];
   impactSummary?: string;
   publicNotice?: string;
+  workZoneLines?: WorkZoneLine[];
 }
 
 export interface ImpactBrief {

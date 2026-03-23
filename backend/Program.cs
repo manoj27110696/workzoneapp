@@ -1,7 +1,18 @@
 using RoadworkPlanner.Api.Data;
 using RoadworkPlanner.Api.Features.Projects;
+using RoadworkPlanner.Api.Services.AzureMaps;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var azureMapsOptions = new AzureMapsOptions
+{
+    SubscriptionKey = Environment.GetEnvironmentVariable("AZURE_MAPS_SUBSCRIPTION_KEY") ?? string.Empty
+};
+
+if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
+{
+    throw new InvalidOperationException("AZURE_MAPS_SUBSCRIPTION_KEY must be provided when automating polyline generation.");
+}
 
 var databaseOptions = new DatabaseOptions
 {
@@ -26,6 +37,8 @@ builder.Services.AddCors(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton(azureMapsOptions);
+builder.Services.AddHttpClient<AzureMapsRoutingService>();
 
 var app = builder.Build();
 
@@ -46,6 +59,36 @@ using (var scope = app.Services.CreateScope())
 }
 
 var projectGroup = app.MapGroup("/api/projects").WithTags("Projects");
+
+var segmentGroup = projectGroup.MapGroup("/segments");
+segmentGroup.MapPost("/resolve", async (SegmentRouteRequest request, AzureMapsRoutingService routingService, CancellationToken cancellationToken) =>
+    {
+        var points = await routingService.GetRoutePointsAsync(
+            request.HeadLatitude,
+            request.HeadLongitude,
+            request.TailLatitude,
+            request.TailLongitude,
+            cancellationToken);
+
+        if (points.Count == 0)
+        {
+            return TypedResults.BadRequest("Unable to resolve a route for the supplied coordinates.");
+        }
+
+        var candidate = points[0];
+        var segmentName = string.IsNullOrWhiteSpace(request.RoadSegment)
+            ? request.BuildSegmentName()
+            : request.RoadSegment;
+
+        return TypedResults.Ok(new SegmentRouteResponse(
+            segmentName,
+            candidate.Latitude,
+            candidate.Longitude,
+            new[] { new WorkZoneLineDto(points.Select(point => new[] { point.Longitude, point.Latitude }).ToList()) }
+        ));
+    })
+    .WithName("ResolveRoadSegment")
+    .WithSummary("Generate a segment polyline using Azure Maps");
 
 projectGroup.MapGet("/", async (IRoadworkProjectsRepository repository, CancellationToken cancellationToken) =>
     {

@@ -161,14 +161,13 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           featureType: 'point'
         }));
 
-        const routePath = this.getRoutePath(project);
-
-        if (routePath.length > 1) {
-          routeFeatures.push(new atlas.data.Feature(new atlas.data.LineString(routePath), {
+        const corridorPaths = this.getCorridorPaths(project);
+        corridorPaths.forEach(path => {
+          routeFeatures.push(new atlas.data.Feature(new atlas.data.LineString(path), {
             ...project,
             featureType: 'route'
           }));
-        }
+        });
       });
 
     const combined = [...routeFeatures, ...pointFeatures];
@@ -181,8 +180,16 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     }
   }
 
-  private getRoutePath(project: RoadworkProject): atlas.data.Position[] {
-    // Only return real catalog waypoints — no fake synthetic lines.
-    return this.routeCatalog[project.roadSegment] ?? [];
+  private getCorridorPaths(project: RoadworkProject): atlas.data.Position[][] {
+    const workZonePaths = (project.workZoneLines ?? [])
+      .map(line => (line.Polyline ?? []).map(coord => [coord[0], coord[1]] as atlas.data.Position))
+      .filter(path => path.length > 1);
+
+    const catalogPath = this.routeCatalog[project.roadSegment];
+    if (catalogPath) {
+      workZonePaths.push(catalogPath);
+    }
+
+    return workZonePaths;
   }
 }
