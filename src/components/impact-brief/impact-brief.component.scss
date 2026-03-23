@@ -127,6 +127,26 @@
   font-style: italic;
 }
 
+@media (max-width: 768px) {
+  .brief-header,
+  .section-header-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .brief-header-actions {
+    flex-direction: column;
+  }
+
+  .brief-cover,
+  .brief-section,
+  .disclaimer {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
+
 @media print {
   .no-print { display: none !important; }
   .brief-document { border: none; }

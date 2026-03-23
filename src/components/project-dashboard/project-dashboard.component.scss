@@ -45,6 +45,10 @@
   width: 100%;
 }
 
+.roadwork-grid-shell {
+  overflow-x: auto;
+}
+
 .impact-badge {
   padding: 3px 8px;
   border-radius: 12px;
@@ -87,5 +91,25 @@
 
   p {
     font-size: 15px;
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .dashboard-actions {
+    flex-wrap: wrap;
+  }
+
+  .dashboard-actions > * {
+    flex: 1 1 100%;
+  }
+
+  .action-buttons {
+    flex-wrap: wrap;
   }
 }

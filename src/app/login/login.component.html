@@ -1,0 +1,111 @@
+<a class="skip-link" href="#login-form">Skip to sign in form</a>
+
+<main class="login-page" id="login-main">
+  <!-- Background decorative lines (road-inspired) -->
+  <div class="road-accent top"></div>
+  <div class="road-accent bottom"></div>
+
+  <section class="login-card" aria-labelledby="login-title">
+
+    <!-- Header branding -->
+    <header class="brand-header">
+      <div class="logo-area">
+        <div class="odot-logo-circle">
+          <img
+            src="/assets/Zephyr-Ohio-Horizontal-RGB.png"
+            alt="Ohio Department of Transportation logo"
+            class="odot-logo-img"
+            loading="eager"
+            decoding="sync"
+          />
+        </div>
+      </div>
+      <div class="divider-line"></div>
+      <h1 class="app-title" id="login-title">
+        <span class="title-accent">R</span>oadwork <span class="title-accent">I</span>mpact <span class="title-accent">P</span>lanner
+      </h1>
+      <p class="app-subtitle" id="login-subtitle">Welcome to the ODOT Roadwork Impact Planner application.</p>
+      <p class="app-description">
+        This system helps district planners analyze, document, and communicate the traffic
+        and community impact of active road construction projects across Ohio.
+      </p>
+    </header>
+
+    <!-- Login form -->
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate class="login-form" id="login-form" aria-describedby="login-subtitle">
+
+      <div class="form-group">
+        <label for="username">Username</label>
+        <div class="input-wrapper">
+          <i class="fa fa-user input-icon" aria-hidden="true"></i>
+          <input
+            id="username"
+            type="text"
+            formControlName="username"
+            placeholder="Enter your username"
+            autocomplete="username"
+            required
+            aria-required="true"
+            [attr.aria-invalid]="form.get('username')!.invalid && form.get('username')!.touched ? 'true' : 'false'"
+            aria-describedby="username-error"
+            [class.is-invalid]="form.get('username')!.invalid && form.get('username')!.touched"
+          />
+        </div>
+        <div class="field-error" id="username-error" *ngIf="form.get('username')!.invalid && form.get('username')!.touched" aria-live="polite">
+          Username is required.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <div class="input-wrapper">
+          <i class="fa fa-lock input-icon" aria-hidden="true"></i>
+          <input
+            id="password"
+            [type]="showPassword ? 'text' : 'password'"
+            formControlName="password"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            required
+            aria-required="true"
+            [attr.aria-invalid]="form.get('password')!.invalid && form.get('password')!.touched ? 'true' : 'false'"
+            aria-describedby="password-error"
+            [class.is-invalid]="form.get('password')!.invalid && form.get('password')!.touched"
+          />
+          <button type="button" class="toggle-pw" (click)="showPassword = !showPassword" [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword">
+            <i class="fa" [class.fa-eye]="!showPassword" [class.fa-eye-slash]="showPassword" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="field-error" id="password-error" *ngIf="form.get('password')!.invalid && form.get('password')!.touched" aria-live="polite">
+          Password is required.
+        </div>
+      </div>
+
+      <div class="error-alert" *ngIf="errorMessage" role="alert" aria-live="assertive">
+        <i class="fa fa-exclamation-circle" aria-hidden="true"></i> {{ errorMessage }}
+      </div>
+
+      <button type="submit" class="btn-sign-in">
+        <i class="fa fa-sign-in" aria-hidden="true"></i> Sign In
+      </button>
+
+      <div class="form-links" aria-label="Account assistance">
+        <button type="button" class="link-button">Forgot Password</button>
+        <span class="dot-sep">·</span>
+        <button type="button" class="link-button">Forgot Username</button>
+      </div>
+    </form>
+
+  </section>
+
+  <!-- Footer -->
+  <footer class="login-footer">
+    <span>© 2026 Ohio Department of Transportation</span>
+    <span class="sep">|</span>
+    <span>State of Ohio</span>
+    <span class="sep">|</span>
+    <button type="button" class="footer-link footer-button">Privacy Policy</button>
+    <span class="sep">|</span>
+    <button type="button" class="footer-link footer-button">Accessibility</button>
+  </footer>
+</main>

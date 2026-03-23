@@ -1,11 +1,13 @@
+<a class="skip-link" href="#planner-main">Skip to main content</a>
+
 <div class="planner-shell">
-  <nav class="planner-nav">
-    <div class="nav-brand">
-      <i class="fas fa-road me-2"></i>Roadwork Impact Planner
+  <nav class="planner-nav" aria-label="Primary">
+    <div class="nav-brand" aria-label="Application name">
+      <i class="fas fa-road me-2" aria-hidden="true"></i>Roadwork Impact Planner
     </div>
     <div class="nav-actions">
       <div class="api-status" [class.connected]="apiStatus === 'connected'"
-        [class.unavailable]="apiStatus === 'unavailable'">
+        [class.unavailable]="apiStatus === 'unavailable'" role="status" aria-live="polite">
         <span class="api-status-dot"></span>
         @if (apiStatus === 'connected') {
         <span>API connected</span>
@@ -18,45 +20,66 @@
         }
       </div>
 
-      <div class="nav-tabs">
+      <div class="nav-tabs" role="tablist" aria-label="Planner views">
         <button type="button"
           [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
+          role="tab"
+          [attr.aria-selected]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
+          aria-controls="planner-panel-projects"
           (click)="setView('dashboard')">
-          <i class="fas fa-table-list me-1"></i>Projects
+          <i class="fas fa-table-list me-1" aria-hidden="true"></i>Projects
         </button>
-        <button type="button" [class.active]="activeView === 'map'" (click)="setView('map')">
-          <i class="fas fa-map-location-dot me-1"></i>Map View
+        <button type="button" [class.active]="activeView === 'map'" role="tab" [attr.aria-selected]="activeView === 'map'" aria-controls="planner-panel-map" (click)="setView('map')">
+          <i class="fas fa-map-location-dot me-1" aria-hidden="true"></i>Map View
         </button>
-        <button type="button" [class.active]="activeView === 'admin'" (click)="setView('admin')">
-          <i class="fas fa-gear me-1"></i>Admin
+        <button type="button" [class.active]="activeView === 'admin'" role="tab" [attr.aria-selected]="activeView === 'admin'" aria-controls="planner-panel-admin" (click)="setView('admin')">
+          <i class="fas fa-gear me-1" aria-hidden="true"></i>Admin
+        </button>
+      </div>
+      <div class="nav-user">
+        <span class="nav-username" *ngIf="username">
+          <i class="fas fa-circle-user me-1" aria-hidden="true"></i>{{ username }}
+        </span>
+        <button type="button" class="btn-logout" (click)="logout()">
+          <i class="fas fa-right-from-bracket me-1" aria-hidden="true"></i>Sign Out
         </button>
       </div>
     </div>
   </nav>
 
-  <div class="planner-content">
+  <main class="planner-content" id="planner-main" tabindex="-1">
     @if (activeView === 'dashboard') {
-    <app-project-dashboard (addProject)="showAddForm()" (editProject)="showEditForm($event)"
-      (viewBrief)="showBrief($event)">
-    </app-project-dashboard>
+    <section id="planner-panel-projects" role="tabpanel" aria-label="Projects dashboard">
+      <app-project-dashboard (addProject)="showAddForm()" (editProject)="showEditForm($event)"
+        (viewBrief)="showBrief($event)">
+      </app-project-dashboard>
+    </section>
     }
 
     @if (activeView === 'form') {
-    <app-project-input-form [project]="selectedProject" (saved)="onFormSaved($event)" (cancelled)="goToDashboard()">
-    </app-project-input-form>
+    <section id="planner-panel-projects" role="tabpanel" aria-label="Project form">
+      <app-project-input-form [project]="selectedProject" (saved)="onFormSaved($event)" (cancelled)="goToDashboard()">
+      </app-project-input-form>
+    </section>
     }
 
     @if (activeView === 'brief') {
-    <app-impact-brief [project]="selectedProject" (back)="goToDashboard()">
-    </app-impact-brief>
+    <section id="planner-panel-projects" role="tabpanel" aria-label="Impact brief">
+      <app-impact-brief [project]="selectedProject" (back)="goToDashboard()">
+      </app-impact-brief>
+    </section>
     }
 
     @if (activeView === 'map') {
-    <app-impact-map [projects]="allProjects"></app-impact-map>
+    <section id="planner-panel-map" role="tabpanel" aria-label="Map view">
+      <app-impact-map [projects]="allProjects" [focusedProject]="selectedProject"></app-impact-map>
+    </section>
     }
 
     @if (activeView === 'admin') {
-    <app-admin-metadata></app-admin-metadata>
+    <section id="planner-panel-admin" role="tabpanel" aria-label="Admin metadata">
+      <app-admin-metadata></app-admin-metadata>
+    </section>
     }
-  </div>
+  </main>
 </div>

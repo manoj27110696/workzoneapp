@@ -11,10 +11,15 @@ import { environment } from 'src/enviroments/enviroment';
 })
 export class ImpactMapComponent implements AfterViewInit, OnChanges {
   @Input() projects: RoadworkProject[] = [];
+  @Input() focusedProject: RoadworkProject | null = null;
   @ViewChild('mapContainer') mapContainer!: ElementRef;
+  displayedProjectsCount = 0;
+  displayedProjects: RoadworkProject[] = [];
+  mapStatusMessage = '';
 
   private map!: atlas.Map;
   private dataSource!: atlas.source.DataSource;
+  private popup: atlas.Popup = new atlas.Popup();
   private readonly AZURE_MAPS_KEY = environment.azureMapsKey; // Replace with your key
   private readonly LIVE_TRAFFIC_FLOW: atlas.TrafficOptions['flow'] = 'relative';
   private readonly routeCatalog: Record<string, atlas.data.Position[]> = {
@@ -36,7 +41,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['projects'] && this.dataSource) {
+    if ((changes['projects'] || changes['focusedProject']) && this.dataSource) {
       this.updateData();
     }
   }
@@ -52,7 +57,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       view: 'Auto'
     });
 
-    this.map.events.add('ready', () => {
+    this.map.events.add('ready', async () => {
       // Turn on live Azure Maps traffic overlays automatically.
       this.map.setTraffic({
         flow: this.LIVE_TRAFFIC_FLOW,
@@ -75,68 +80,79 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       this.dataSource = new atlas.source.DataSource();
       this.map.sources.add(this.dataSource);
 
+      await this.ensureConstructionIconLoaded();
+
       // Add a dedicated line layer that highlights roadwork corridors.
-      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'project-routes', {
+      const routeLayer = new atlas.layer.LineLayer(this.dataSource, 'project-routes', {
         filter: ['==', ['get', 'featureType'], 'route'],
         strokeColor: '#f97316',
-        strokeWidth: 5,
-        strokeDashArray: [16, 8],
+        strokeWidth: 6,
+        strokeDashArray: [1, 2],
         lineJoin: 'round',
         lineCap: 'round'
-      }));
+      });
+      this.map.layers.add(routeLayer);
 
       // Add a BubbleLayer with data-driven styling for impact levels.
-      this.map.layers.add(new atlas.layer.BubbleLayer(this.dataSource, 'project-bubbles', {
+      const bubbleLayer = new atlas.layer.BubbleLayer(this.dataSource, 'project-bubbles', {
         filter: ['==', ['get', 'featureType'], 'point'],
         color: [
           'match',
-          ['get', 'impactLevel'],
-          'High', '#dc2626',
-          'Medium', '#f97316',
+          ['downcase', ['to-string', ['get', 'impactLevel']]],
+          'high', '#dc2626',
+          'medium', '#f97316',
           '#16a34a'
         ],
         strokeColor: 'white',
         strokeWidth: 2,
-        radius: 9
-      }));
+        radius: 7
+      });
+      this.map.layers.add(bubbleLayer);
 
-      // Add a SymbolLayer to label each road segment name above the bubble.
-      this.map.layers.add(new atlas.layer.SymbolLayer(this.dataSource, 'project-labels', {
+      const pointIconLayer = new atlas.layer.SymbolLayer(this.dataSource, 'project-point-icons', {
         filter: ['==', ['get', 'featureType'], 'point'],
-        iconOptions: { image: 'none' },
-        textOptions: {
-          textField: ['get', 'roadSegment'],
-          offset: [0, -1.6],
-          size: 11,
-          color: '#1a3a6b',
-          haloColor: 'white',
-          haloWidth: 2
+        iconOptions: {
+          image: 'construction-icon',
+          allowOverlap: true,
+          ignorePlacement: true,
+          size: 0.65,
+          anchor: 'center'
         }
-      }));
+      });
+      this.map.layers.add(pointIconLayer);
 
-      // Add a popup instance
-      const popup = new atlas.Popup();
+      // Keep hover lightweight so the interactive popup can be used without closing.
+      this.map.events.add('mouseenter', pointIconLayer, (e: atlas.MapMouseEvent) => {
+        this.map.getCanvasContainer().style.cursor = 'pointer';
+      });
 
-      // Add click event to show project details.
-      this.map.events.add('click', (e) => {
-        if (e.shapes && e.shapes.length > 0) {
-          const properties = (e.shapes[0] as atlas.Shape).getProperties();
-          const trafficState = this.map.getTraffic();
-          const trafficSummary = trafficState.incidents
-            ? 'Live traffic + incidents enabled'
-            : 'Live traffic enabled';
+      // Click opens the interactive construction info card.
+      this.map.events.add('click', pointIconLayer, (e: atlas.MapMouseEvent) => {
+        if (!e.shapes || e.shapes.length === 0) {
+          return;
+        }
 
-          popup.setOptions({
-            content: `<div style="padding:10px">
-                        <strong>${properties['projectName']}</strong><br/>
-                        ${properties['location']}<br/>
-                        Impact: <b>${properties['impactLevel']}</b><br/>
-                        ${properties['startDate']} – ${properties['endDate']}<br/>
-                        <small>${trafficSummary}</small>
-                      </div>`,
-            position: (e.shapes[0] as atlas.Shape).getCoordinates() as atlas.data.Position
-          });
-          popup.open(this.map);
+        const shape = e.shapes[0] as atlas.Shape;
+        this.openProjectPopup(shape);
+      });
+
+      this.map.events.add('click', routeLayer, (e: atlas.MapMouseEvent) => {
+        if (!e.shapes || e.shapes.length === 0) {
+          return;
+        }
+
+        const shape = e.shapes[0] as atlas.Shape;
+        const firstPoint = (shape.getCoordinates() as atlas.data.Position[])[0];
+        this.openProjectPopup(shape, firstPoint);
+      });
+
+      this.map.events.add('mouseleave', pointIconLayer, () => {
+        this.map.getCanvasContainer().style.cursor = 'grab';
+      });
+
+      this.map.events.add('click', (e: atlas.MapMouseEvent) => {
+        if (!e.shapes || e.shapes.length === 0) {
+          this.popup.close();
         }
       });
 
@@ -153,43 +169,354 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     const pointFeatures: atlas.data.Feature<any, any>[] = [];
     const routeFeatures: atlas.data.Feature<any, any>[] = [];
 
-    this.projects
-      .filter(p => p.lat !== undefined && p.lng !== undefined)
-      .forEach(project => {
-        pointFeatures.push(new atlas.data.Feature(new atlas.data.Point([project.lng, project.lat]), {
-          ...project,
-          featureType: 'point'
-        }));
+    const plottedProjects = this.projects
+      .map(project => ({
+        ...project,
+        lat: Number(project.lat),
+        lng: Number(project.lng)
+      }))
+      .filter(project =>
+        Number.isFinite(project.lat) &&
+        Number.isFinite(project.lng) &&
+        project.lat >= -90 && project.lat <= 90 &&
+        project.lng >= -180 && project.lng <= 180 &&
+        !(project.lat === 0 && project.lng === 0)
+      );
 
-        const corridorPaths = this.getCorridorPaths(project);
-        corridorPaths.forEach(path => {
-          routeFeatures.push(new atlas.data.Feature(new atlas.data.LineString(path), {
-            ...project,
-            featureType: 'route'
-          }));
-        });
-      });
+    const projectsToRender = this.focusedProject
+      ? this.filterToFocusedProject(plottedProjects)
+      : plottedProjects;
+
+    this.displayedProjects = projectsToRender;
+    this.displayedProjectsCount = projectsToRender.length;
+
+    projectsToRender.forEach(project => {
+      pointFeatures.push(new atlas.data.Feature(new atlas.data.Point([project.lng, project.lat]), {
+        ...project,
+        featureType: 'point'
+      }));
+
+      const routePath = this.getRoutePath(project);
+
+      if (routePath.length > 1) {
+        routeFeatures.push(new atlas.data.Feature(new atlas.data.LineString(routePath), {
+          ...project,
+          featureType: 'route'
+        }));
+      }
+    });
 
     const combined = [...routeFeatures, ...pointFeatures];
     if (combined.length > 0) {
       this.dataSource.add(combined);
-      this.map.setCamera({
-        bounds: atlas.data.BoundingBox.fromData(combined),
-        padding: 60
-      });
+
+      if (pointFeatures.length === 1) {
+        const onlyPoint = pointFeatures[0].geometry as atlas.data.Point;
+        this.map.setCamera({
+          center: onlyPoint.coordinates,
+          zoom: 11
+        });
+      } else {
+        this.map.setCamera({
+          bounds: atlas.data.BoundingBox.fromData(combined),
+          padding: 60
+        });
+      }
     }
   }
 
-  private getCorridorPaths(project: RoadworkProject): atlas.data.Position[][] {
-    const workZonePaths = (project.workZoneLines ?? [])
-      .map(line => (line.Polyline ?? []).map(coord => [coord[0], coord[1]] as atlas.data.Position))
-      .filter(path => path.length > 1);
-
-    const catalogPath = this.routeCatalog[project.roadSegment];
-    if (catalogPath) {
-      workZonePaths.push(catalogPath);
+  private filterToFocusedProject(projects: RoadworkProject[]): RoadworkProject[] {
+    const focused = this.focusedProject;
+    if (!focused) {
+      return projects;
     }
 
-    return workZonePaths;
+    if (focused.id) {
+      const byId = projects.filter((project) => project.id === focused.id);
+      if (byId.length > 0) {
+        return byId;
+      }
+    }
+
+    const focusedName = (focused.projectName || '').trim().toLowerCase();
+    const focusedSegment = (focused.roadSegment || '').trim().toLowerCase();
+    const focusedStart = focused.startDate || '';
+
+    const bySignature = projects.filter((project) =>
+      (project.projectName || '').trim().toLowerCase() === focusedName &&
+      (project.roadSegment || '').trim().toLowerCase() === focusedSegment &&
+      (project.startDate || '') === focusedStart
+    );
+
+    // When a project is selected, do not fall back to all projects.
+    return bySignature;
+  }
+
+  private getRoutePath(project: RoadworkProject): atlas.data.Position[] {
+    if (Array.isArray(project.routePath) && project.routePath.length > 1) {
+      return project.routePath
+        .map((point) => [Number(point[0]), Number(point[1])] as atlas.data.Position)
+        .filter((point) =>
+          Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+          point[0] >= -180 && point[0] <= 180 &&
+          point[1] >= -90 && point[1] <= 90
+        );
+    }
+
+    const routeFromCatalog = this.routeCatalog[project.roadSegment] ?? [];
+    if (routeFromCatalog.length > 1) {
+      return routeFromCatalog;
+    }
+
+    // Fallback route around the project location so affected area is visible even
+    // when a segment is not yet mapped in the catalog.
+    const lng = Number(project.lng);
+    const lat = Number(project.lat);
+    const dx = 0.08;
+    const dy = 0.03;
+
+    return [
+      [lng - dx, lat - dy],
+      [lng, lat],
+      [lng + dx, lat + dy]
+    ];
+  }
+
+  private async ensureConstructionIconLoaded(): Promise<void> {
+    try {
+      // Draw the warning triangle on a canvas so no external file or URL is needed.
+      const size = 48;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d')!;
+
+      // Orange filled triangle with a white border
+      ctx.beginPath();
+      ctx.moveTo(size / 2, 3);          // top centre
+      ctx.lineTo(size - 3, size - 3);   // bottom-right
+      ctx.lineTo(3, size - 3);          // bottom-left
+      ctx.closePath();
+      ctx.fillStyle = '#f97316';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // White exclamation-mark body
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(size / 2 - 3, 14, 6, 14, 2);
+      ctx.fill();
+
+      // White exclamation-mark dot
+      ctx.beginPath();
+      ctx.arc(size / 2, size - 9, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      await this.map.imageSprite.add('construction-icon', ctx.getImageData(0, 0, size, size));
+    } catch {
+      // If icon fails, bubble markers remain visible as fallback.
+    }
+  }
+
+  private openProjectPopup(shape: atlas.Shape, position?: atlas.data.Position): void {
+    const popupPosition = position ?? (shape.getCoordinates() as atlas.data.Position);
+    this.popup.setOptions({
+      content: this.buildPopupContent(shape, popupPosition, false),
+      position: popupPosition,
+      pixelOffset: [190, -28],
+      closeButton: false
+    });
+    this.popup.open(this.map);
+  }
+
+  private buildPopupContent(
+    shape: atlas.Shape,
+    popupPosition: atlas.data.Position,
+    expanded: boolean
+  ): HTMLElement {
+    const properties = shape.getProperties() as Partial<RoadworkProject>;
+    const category = this.getPopupCategory(properties);
+    const routeStatus = this.getPopupRouteStatus(properties);
+    const location = properties.location || properties.roadSegment || 'Ohio';
+    const description = properties.description || 'No additional construction details are available.';
+
+    const container = document.createElement('div');
+    container.style.width = '340px';
+    container.style.maxWidth = '340px';
+    container.style.borderRadius = '6px';
+    container.style.overflow = 'hidden';
+    container.style.boxShadow = '0 16px 30px rgba(0, 0, 0, 0.28)';
+    container.style.fontFamily = 'Segoe UI, Arial, sans-serif';
+    container.style.color = '#ffffff';
+    container.style.background = 'linear-gradient(180deg, #5a5a5a 0%, #323232 100%)';
+    container.style.whiteSpace = 'normal';
+    container.style.overflowWrap = 'anywhere';
+
+    const header = document.createElement('div');
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.justifyContent = 'space-between';
+    header.style.padding = '14px 16px';
+    header.style.background = '#ef3b2d';
+    header.style.textTransform = 'uppercase';
+    header.style.fontWeight = '800';
+    header.style.letterSpacing = '0.04em';
+    header.style.fontSize = '14px';
+
+    const title = document.createElement('div');
+    title.textContent = 'Construction';
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.textContent = '×';
+    closeButton.style.border = '0';
+    closeButton.style.background = 'transparent';
+    closeButton.style.color = '#ffffff';
+    closeButton.style.fontSize = '28px';
+    closeButton.style.lineHeight = '1';
+    closeButton.style.cursor = 'pointer';
+    closeButton.style.padding = '0';
+    closeButton.addEventListener('click', () => this.popup.close());
+
+    header.append(title, closeButton);
+
+    const body = document.createElement('div');
+    body.style.padding = '16px';
+    body.style.fontSize = '14px';
+    body.style.lineHeight = '1.45';
+    body.style.whiteSpace = 'normal';
+    body.style.overflowWrap = 'anywhere';
+
+    body.append(
+      this.createPopupRow('Category', category),
+      this.createPopupRow('Location', location),
+      this.createPopupRow('Route Status', routeStatus),
+      this.createPopupRow('Est End Date', properties.endDate || 'TBD')
+    );
+
+    if (expanded) {
+      body.append(this.createPopupRow('Description', description));
+    }
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.textContent = expanded ? 'Less' : 'More';
+    toggle.style.display = 'block';
+    toggle.style.marginTop = expanded ? '10px' : '12px';
+    toggle.style.padding = '0';
+    toggle.style.border = '0';
+    toggle.style.background = 'transparent';
+    toggle.style.color = '#ffffff';
+    toggle.style.textDecoration = 'underline';
+    toggle.style.fontWeight = '700';
+    toggle.style.cursor = 'pointer';
+    toggle.addEventListener('click', () => {
+      this.popup.setOptions({
+        content: this.buildPopupContent(shape, popupPosition, !expanded),
+        position: popupPosition,
+        pixelOffset: [190, -28],
+        closeButton: false
+      });
+      this.popup.open(this.map);
+    });
+    body.append(toggle);
+
+    const divider = document.createElement('div');
+    divider.style.height = '1px';
+    divider.style.margin = '16px 0';
+    divider.style.background = 'rgba(255, 255, 255, 0.45)';
+    body.append(divider);
+
+    const workZoneButton = document.createElement('button');
+    workZoneButton.type = 'button';
+    workZoneButton.textContent = 'SHOW WORK ZONE';
+    workZoneButton.style.width = '100%';
+    workZoneButton.style.padding = '12px 16px';
+    workZoneButton.style.border = '1px solid rgba(255, 255, 255, 0.8)';
+    workZoneButton.style.background = 'transparent';
+    workZoneButton.style.color = '#ffffff';
+    workZoneButton.style.fontSize = '13px';
+    workZoneButton.style.fontWeight = '700';
+    workZoneButton.style.cursor = 'pointer';
+    workZoneButton.style.letterSpacing = '0.02em';
+    workZoneButton.addEventListener('click', () => {
+      this.showWorkZone(properties);
+      this.popup.setOptions({
+        content: this.buildPopupContent(shape, popupPosition, expanded),
+        position: popupPosition,
+        pixelOffset: [190, -28],
+        closeButton: false
+      });
+      this.popup.open(this.map);
+    });
+    body.append(workZoneButton);
+
+    container.append(header, body);
+    return container;
+  }
+
+  private createPopupRow(label: string, value: string): HTMLElement {
+    const row = document.createElement('p');
+    row.style.margin = '0 0 10px';
+    row.style.whiteSpace = 'normal';
+    row.style.overflowWrap = 'anywhere';
+    row.style.wordBreak = 'break-word';
+
+    const labelEl = document.createElement('strong');
+    labelEl.textContent = `${label}: `;
+
+    const valueEl = document.createElement('span');
+    valueEl.textContent = value;
+    valueEl.style.whiteSpace = 'normal';
+    valueEl.style.overflowWrap = 'anywhere';
+    valueEl.style.wordBreak = 'break-word';
+
+    row.append(labelEl, valueEl);
+    return row;
+  }
+
+  private getPopupCategory(properties: Partial<RoadworkProject>): string {
+    const statusLabel = properties.status === 'Completed'
+      ? 'Completed'
+      : properties.status === 'Active'
+        ? 'Active'
+        : 'Planned';
+
+    return `Road Work - ${statusLabel}`;
+  }
+
+  private getPopupRouteStatus(properties: Partial<RoadworkProject>): string {
+    if (properties.status === 'Completed') {
+      return 'Completed';
+    }
+
+    if ((properties.impactLevel || '').toLowerCase() === 'high') {
+      return 'Closed';
+    }
+
+    return properties.status === 'Active' ? 'Active' : 'Planned';
+  }
+
+  focusProjectFromList(project: RoadworkProject): void {
+    this.showWorkZone(project);
+    this.mapStatusMessage = `Focused map on ${project.projectName}.`;
+  }
+
+  private showWorkZone(properties: Partial<RoadworkProject>): void {
+    const routePath = this.getRoutePath(properties as RoadworkProject);
+    if (routePath.length < 2) {
+      return;
+    }
+
+    const routeBounds = atlas.data.BoundingBox.fromData([
+      new atlas.data.Feature(new atlas.data.LineString(routePath))
+    ]);
+
+    this.map.setCamera({
+      bounds: routeBounds,
+      padding: 120
+    });
   }
 }

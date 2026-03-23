@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 768" role="img" aria-label="SAFE icon">
+  <circle cx="384" cy="384" r="384" fill="#079568"/>
+  <circle cx="384" cy="384" r="338" fill="#ffffff"/>
+  <circle cx="384" cy="384" r="294" fill="#0a9467"/>
+  <path d="M231 203c44 95 101 187 195 256-89 20-191 21-287 15 107 24 329 43 505-47-153 22-298-21-413-224z" fill="#ffffff"/>
+</svg>

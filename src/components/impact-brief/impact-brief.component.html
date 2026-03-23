@@ -1,20 +1,20 @@
-<div class="brief-container">
+<main class="brief-container" aria-labelledby="brief-title">
   <div class="brief-header no-print">
     <button kendoButton class="btn btn-secondary" (click)="back.emit()">
-      <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+      <i class="fas fa-arrow-left me-2" aria-hidden="true"></i>Back to Dashboard
     </button>
     <div class="brief-header-actions">
       <button kendoButton class="btn btn-secondary" (click)="regenerate()" [disabled]="generating">
-        <i class="fas fa-rotate me-2"></i>{{ generating ? 'Generating...' : 'Regenerate Brief' }}
+        <i class="fas fa-rotate me-2" aria-hidden="true"></i>{{ generating ? 'Generating...' : 'Regenerate Brief' }}
       </button>
       <button kendoButton class="btn btn-primary" (click)="printBrief()">
-        <i class="fas fa-print me-2"></i>Print / Export
+        <i class="fas fa-print me-2" aria-hidden="true"></i>Print / Export
       </button>
     </div>
   </div>
 
   @if (generating) {
-  <div class="generating-indicator">
+  <div class="generating-indicator" role="status" aria-live="polite">
     <kendo-loader type="infinite-spinner" size="medium"></kendo-loader>
     <span>Generating AI impact brief...</span>
   </div>
@@ -27,7 +27,7 @@
       <div class="dot-badge {{ project?.impactLevel === 'High' ? 'badge-danger' : project?.impactLevel === 'Medium' ? 'badge-warning' : 'badge-success' }}">
         {{ project?.impactLevel }} Impact
       </div>
-      <h1>{{ brief.projectName }}</h1>
+      <h1 id="brief-title">{{ brief.projectName }}</h1>
       <p class="brief-meta">
         {{ project?.location }} &bull; {{ project?.roadSegment }}<br />
         {{ project?.startDate }} – {{ project?.endDate }}
@@ -64,18 +64,18 @@
     <!-- Public Notice -->
     <section class="brief-section public-notice-section">
       <div class="section-header-row">
-        <h2><i class="fas fa-bullhorn me-2"></i>Draft Public Notice</h2>
+        <h2><i class="fas fa-bullhorn me-2" aria-hidden="true"></i>Draft Public Notice</h2>
         <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()" kendoTooltip title="Copy to clipboard">
-          <i class="fas fa-copy me-1"></i>Copy
+          <i class="fas fa-copy me-1" aria-hidden="true"></i>Copy
         </button>
       </div>
       <pre class="public-notice-text">{{ brief.publicNotice }}</pre>
     </section>
 
     <p class="disclaimer">
-      <i class="fas fa-circle-info me-1"></i>
+      <i class="fas fa-circle-info me-1" aria-hidden="true"></i>
       This brief was AI-generated based on project data and is subject to review before distribution.
     </p>
   </div>
   }
-</div>
+</main>

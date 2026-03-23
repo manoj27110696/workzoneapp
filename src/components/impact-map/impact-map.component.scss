@@ -24,6 +24,7 @@
   font-size: 12px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -69,4 +70,37 @@
   color: #6c757d;
   font-size: 14px;
   pointer-events: none;
+}
+
+.map-keyboard-list {
+  border-top: 1px solid #c5dce8;
+  background: #ffffff;
+  padding: 12px;
+
+  h3 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: #1f2a44;
+  }
+}
+
+.map-project-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.map-project-button {
+  border: 1px solid #b8d0e8;
+  background: #f0f6fb;
+  color: #1f2a44;
+  border-radius: 999px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .azure-map {
+    min-height: 320px;
+  }
 }

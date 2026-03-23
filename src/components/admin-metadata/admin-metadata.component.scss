@@ -27,9 +27,15 @@
 .project-item {
   display: flex;
   flex-direction: column;
+  width: 100%;
   padding: 10px 16px;
   cursor: pointer;
   border-left: 3px solid transparent;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  background: transparent;
+  text-align: left;
   transition: background 0.15s;
 
   &:hover {
@@ -132,4 +138,23 @@
 textarea[kendoTextArea] {
   width: 100%;
   resize: vertical;
+}
+
+@media (max-width: 900px) {
+  .admin-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-sidebar {
+    border-right: none;
+    border-bottom: 1px solid #c5dce8;
+  }
+
+  .form-two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
 }
