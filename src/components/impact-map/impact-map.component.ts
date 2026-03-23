@@ -113,26 +113,11 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           image: 'construction-icon',
           allowOverlap: true,
           ignorePlacement: true,
-          size: 0.8,
+          size: 0.65,
           anchor: 'center'
         }
       });
       this.map.layers.add(pointIconLayer);
-
-      // Add a SymbolLayer to label each road segment name above the bubble.
-      const labelLayer = new atlas.layer.SymbolLayer(this.dataSource, 'project-labels', {
-        filter: ['==', ['get', 'featureType'], 'point'],
-        iconOptions: { image: 'none' },
-        textOptions: {
-          textField: ['get', 'roadSegment'],
-          offset: [0, -1.6],
-          size: 11,
-          color: '#1a3a6b',
-          haloColor: 'white',
-          haloWidth: 2
-        }
-      });
-      this.map.layers.add(labelLayer);
 
       // Show project details on hover over point markers.
       this.map.events.add('mouseenter', pointIconLayer, (e: atlas.MapMouseEvent) => {
@@ -297,17 +282,39 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
 
   private async ensureConstructionIconLoaded(): Promise<void> {
     try {
-      // createFromTemplate uses Azure Maps' built-in SVG templates rendered internally —
-      // much more reliable than loading an external SVG file via imageSprite.add().
-      await this.map.imageSprite.createFromTemplate(
-        'construction-icon',
-        'marker',   // built-in Azure Maps drop-pin template
-        '#f97316',  // orange (construction/roadwork colour)
-        '#ffffff',  // white secondary (inner fill)
-        1.2         // slightly larger scale
-      );
+      // Draw the warning triangle on a canvas so no external file or URL is needed.
+      const size = 48;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d')!;
+
+      // Orange filled triangle with a white border
+      ctx.beginPath();
+      ctx.moveTo(size / 2, 3);          // top centre
+      ctx.lineTo(size - 3, size - 3);   // bottom-right
+      ctx.lineTo(3, size - 3);          // bottom-left
+      ctx.closePath();
+      ctx.fillStyle = '#f97316';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // White exclamation-mark body
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(size / 2 - 3, 14, 6, 14, 2);
+      ctx.fill();
+
+      // White exclamation-mark dot
+      ctx.beginPath();
+      ctx.arc(size / 2, size - 9, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      await this.map.imageSprite.add('construction-icon', ctx.getImageData(0, 0, size, size));
     } catch {
-      // If already loaded or unavailable, bubble markers remain visible as fallback.
+      // If icon fails, bubble markers remain visible as fallback.
     }
   }
 
@@ -328,7 +335,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
                   ${properties['startDate'] ?? ''} – ${properties['endDate'] ?? ''}<br/>
                   <small>${trafficSummary}</small>
                 </div>`,
-      position: popupPosition
+      position: popupPosition,
+      pixelOffset: [140, -18]
     });
     this.popup.open(this.map);
   }
