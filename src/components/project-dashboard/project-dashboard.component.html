@@ -1,25 +1,33 @@
-<section class="dashboard-shell" aria-labelledby="dashboard-title">
+<section class="dashboard-shell" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
 <div class="dashboard-header">
   <h2 class="dashboard-title" id="dashboard-title">Roadwork Impact Planner</h2>
-  <div class="dashboard-actions" aria-label="Project actions">
-    <button kendoButton class="btn btn-primary" (click)="addProject.emit()">
+  <div class="dashboard-actions" role="toolbar" aria-label="Project actions">
+    <button kendoButton class="btn btn-primary" type="button" (click)="addProject.emit()">
       <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
     </button>
-    <label class="btn btn-secondary upload-btn" for="csv-upload" kendoTooltip title="Upload CSV schedule">
+    <button kendoButton type="button" class="btn btn-secondary upload-btn" (click)="openCsvPicker()" kendoTooltip title="Upload CSV schedule" aria-describedby="csv-upload-help">
       <i class="fas fa-file-csv me-2" aria-hidden="true"></i>Upload CSV
-    </label>
-    <input id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" aria-label="Upload roadwork projects CSV file" />
-    <button kendoButton class="btn btn-secondary" (click)="importOdotEvents()" [disabled]="importing" [attr.aria-busy]="importing" kendoTooltip title="Import from ODOT events JSON">
+    </button>
+    <label for="csv-upload" class="sr-only">Upload roadwork projects CSV file</label>
+    <input #csvUploadInput id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
+    <button kendoButton class="btn btn-secondary" type="button" (click)="importOdotEvents()" [disabled]="importing" [attr.aria-busy]="importing" kendoTooltip title="Import from ODOT events JSON">
       <i class="fas fa-download me-2" aria-hidden="true"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
     </button>
   </div>
 </div>
 
+<p id="dashboard-help" class="sr-only">Manage roadwork projects, upload a CSV file, import ODOT events, or use the actions in each row to edit, generate a brief, or delete a project.</p>
+<p id="csv-upload-help" class="sr-only">Opens a file picker for CSV uploads.</p>
+
+@if (statusMessage) {
+<div class="sr-only" role="status" aria-live="polite">{{ statusMessage }}</div>
+}
+
 @if (csvError) {
 <div class="alert alert-danger" role="alert" aria-live="assertive">{{ csvError }}</div>
 }
 
-<div class="roadwork-grid-shell" tabindex="0" aria-label="Project table container">
+<div class="roadwork-grid-shell" role="region" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
 <kendo-grid [data]="projects" class="roadwork-grid" aria-label="Roadwork projects table">
   <kendo-grid-column field="projectName" title="Project Name" [width]="200">
     <ng-template kendoGridCellTemplate let-dataItem>
@@ -41,14 +49,17 @@
   <kendo-grid-column title="Actions" [width]="180">
     <ng-template kendoGridCellTemplate let-dataItem>
       <div class="action-buttons">
-        <button kendoButton class="btn btn-secondary edit-btn" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project" [attr.aria-label]="'Edit ' + dataItem.projectName">
+        <button kendoButton class="btn btn-secondary edit-btn" type="button" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project" [attr.aria-label]="'Edit ' + dataItem.projectName">
           <i class="fas fa-pen-to-square" aria-hidden="true"></i>
+          <span class="sr-only">Edit {{ dataItem.projectName }}</span>
         </button>
-        <button kendoButton class="btn btn-secondary edit-btn" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief" [attr.aria-label]="'Generate impact brief for ' + dataItem.projectName">
+        <button kendoButton class="btn btn-secondary edit-btn" type="button" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief" [attr.aria-label]="'Generate impact brief for ' + dataItem.projectName">
           <i class="fas fa-file-alt" aria-hidden="true"></i>
+          <span class="sr-only">Generate impact brief for {{ dataItem.projectName }}</span>
         </button>
-        <button kendoButton class="btn-danger" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project" [attr.aria-label]="'Delete ' + dataItem.projectName">
+        <button kendoButton class="btn-danger" type="button" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project" [attr.aria-label]="'Delete ' + dataItem.projectName">
           <i class="fas fa-trash-alt" aria-hidden="true"></i>
+          <span class="sr-only">Delete {{ dataItem.projectName }}</span>
         </button>
       </div>
     </ng-template>

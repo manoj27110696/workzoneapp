@@ -20,16 +20,20 @@
 }
 
 .upload-btn {
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  padding: 6px 14px;
-  border-radius: 4px;
-  margin: 0;
 }
 
 .hidden-input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .alert-danger {
@@ -74,6 +78,11 @@
 .action-buttons {
   display: flex;
   gap: 4px;
+
+  button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .empty-state {

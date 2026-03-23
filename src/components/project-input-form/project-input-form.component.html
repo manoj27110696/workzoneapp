@@ -1,31 +1,31 @@
-<form [formGroup]="form" class="project-form" aria-labelledby="project-form-title">
+<form [formGroup]="form" class="project-form" aria-labelledby="project-form-title" novalidate>
   <h3 class="form-title" id="project-form-title">{{ project?.id ? 'Edit Project' : 'New Roadwork Project' }}</h3>
 
   <div class="form-row">
     <label class="form-label required" for="projectName">Project Name</label>
-    <kendo-textbox id="projectName" formControlName="projectName" placeholder="e.g. Route 9 Bridge Repair" [attr.aria-invalid]="form.get('projectName')?.invalid && form.get('projectName')?.touched ? 'true' : 'false'"></kendo-textbox>
+    <kendo-textbox id="projectName" formControlName="projectName" placeholder="e.g. Route 9 Bridge Repair" aria-label="Project Name" [attr.aria-describedby]="form.get('projectName')?.invalid && form.get('projectName')?.touched ? 'projectName-error' : null" [attr.aria-invalid]="form.get('projectName')?.invalid && form.get('projectName')?.touched ? 'true' : 'false'"></kendo-textbox>
     @if (form.get('projectName')?.invalid && form.get('projectName')?.touched) {
-    <span class="field-error" role="alert">Project name is required.</span>
+    <span class="field-error" id="projectName-error" role="alert">Project name is required.</span>
     }
   </div>
 
   <div class="form-row">
     <label class="form-label required" for="description">Description</label>
     <textarea id="description" kendoTextArea formControlName="description" rows="3"
-      placeholder="Describe the scope of work..."></textarea>
+      placeholder="Describe the scope of work..." aria-label="Description" [attr.aria-describedby]="form.get('description')?.invalid && form.get('description')?.touched ? 'description-error' : null" [attr.aria-invalid]="form.get('description')?.invalid && form.get('description')?.touched ? 'true' : 'false'"></textarea>
     @if (form.get('description')?.invalid && form.get('description')?.touched) {
-    <span class="field-error" role="alert">Description is required.</span>
+    <span class="field-error" id="description-error" role="alert">Description is required.</span>
     }
   </div>
 
   <div class="form-two-col">
     <div class="form-row">
       <label class="form-label required" for="location">Location</label>
-      <kendo-textbox id="location" formControlName="location" placeholder="City, County or Address"></kendo-textbox>
+      <kendo-textbox id="location" formControlName="location" placeholder="City, County or Address" aria-label="Location"></kendo-textbox>
     </div>
     <div class="form-row">
       <label class="form-label required" for="roadSegment">Road Segment</label>
-      <kendo-textbox id="roadSegment" formControlName="roadSegment" placeholder="e.g. SR-9 between Mile 5–8"></kendo-textbox>
+      <kendo-textbox id="roadSegment" formControlName="roadSegment" placeholder="e.g. SR-9 between Mile 5–8" aria-label="Road Segment"></kendo-textbox>
     </div>
   </div>
 
@@ -33,49 +33,49 @@
     <div class="form-row">
       <label class="form-label required" for="lat">Latitude</label>
       <kendo-numerictextbox id="lat" formControlName="lat" [decimals]="6" [spinners]="false"
-        placeholder="e.g. 40.7128"></kendo-numerictextbox>
+        placeholder="e.g. 40.7128" aria-label="Latitude" [attr.aria-invalid]="form.get('lat')?.invalid && form.get('lat')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
     <div class="form-row">
       <label class="form-label required" for="lng">Longitude</label>
       <kendo-numerictextbox id="lng" formControlName="lng" [decimals]="6" [spinners]="false"
-        placeholder="e.g. -74.0060"></kendo-numerictextbox>
+        placeholder="e.g. -74.0060" aria-label="Longitude" [attr.aria-invalid]="form.get('lng')?.invalid && form.get('lng')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
   </div>
 
   <div class="form-two-col">
     <div class="form-row">
       <label class="form-label required" for="startDate">Start Date</label>
-      <kendo-datepicker id="startDate" formControlName="startDate" [format]="'MM/dd/yyyy'"></kendo-datepicker>
+      <kendo-datepicker id="startDate" formControlName="startDate" [format]="'MM/dd/yyyy'" aria-label="Start Date" [attr.aria-invalid]="form.get('startDate')?.invalid && form.get('startDate')?.touched ? 'true' : 'false'"></kendo-datepicker>
     </div>
     <div class="form-row">
       <label class="form-label required" for="endDate">End Date</label>
-      <kendo-datepicker id="endDate" formControlName="endDate" [format]="'MM/dd/yyyy'"></kendo-datepicker>
+      <kendo-datepicker id="endDate" formControlName="endDate" [format]="'MM/dd/yyyy'" aria-label="End Date" [attr.aria-invalid]="form.get('endDate')?.invalid && form.get('endDate')?.touched ? 'true' : 'false'"></kendo-datepicker>
     </div>
   </div>
 
   <div class="form-two-col">
     <div class="form-row">
       <label class="form-label required" for="impactLevel">Impact Level</label>
-      <kendo-dropdownlist id="impactLevel" formControlName="impactLevel" [data]="impactLevels"></kendo-dropdownlist>
+      <kendo-dropdownlist id="impactLevel" formControlName="impactLevel" [data]="impactLevels" aria-label="Impact Level"></kendo-dropdownlist>
     </div>
     <div class="form-row">
       <label class="form-label required" for="estimatedDailyTraffic">Est. Daily Traffic</label>
       <kendo-numerictextbox id="estimatedDailyTraffic" formControlName="estimatedDailyTraffic" [min]="0" [spinners]="false"
-        placeholder="Vehicles per day"></kendo-numerictextbox>
+        placeholder="Vehicles per day" aria-label="Estimated Daily Traffic" [attr.aria-invalid]="form.get('estimatedDailyTraffic')?.invalid && form.get('estimatedDailyTraffic')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
   </div>
 
   <div class="form-row">
     <label class="form-label required" for="status">Status</label>
-    <kendo-dropdownlist id="status" formControlName="status" [data]="statuses" class="status-dropdown"></kendo-dropdownlist>
+    <kendo-dropdownlist id="status" formControlName="status" [data]="statuses" class="status-dropdown" aria-label="Status"></kendo-dropdownlist>
   </div>
 
   <div class="form-actions">
     <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
-      <i class="fa-regular fa-floppy-disk me-2"></i>Save Project
+      <i class="fa-regular fa-floppy-disk me-2" aria-hidden="true"></i>Save Project
     </button>
     <button kendoButton type="button" class="btn btn-secondary" (click)="onCancel()">
-      <i class="fas fa-xmark me-2"></i>Cancel
+      <i class="fas fa-xmark me-2" aria-hidden="true"></i>Cancel
     </button>
   </div>
 </form>

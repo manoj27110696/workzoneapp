@@ -20,19 +20,17 @@
         }
       </div>
 
-      <div class="nav-tabs" role="tablist" aria-label="Planner views">
+      <div class="nav-tabs" aria-label="Planner views">
         <button type="button"
           [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
-          role="tab"
-          [attr.aria-selected]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
-          aria-controls="planner-panel-projects"
+          [attr.aria-current]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief' ? 'page' : null"
           (click)="setView('dashboard')">
           <i class="fas fa-table-list me-1" aria-hidden="true"></i>Projects
         </button>
-        <button type="button" [class.active]="activeView === 'map'" role="tab" [attr.aria-selected]="activeView === 'map'" aria-controls="planner-panel-map" (click)="setView('map')">
+        <button type="button" [class.active]="activeView === 'map'" [attr.aria-current]="activeView === 'map' ? 'page' : null" (click)="setView('map')">
           <i class="fas fa-map-location-dot me-1" aria-hidden="true"></i>Map View
         </button>
-        <button type="button" [class.active]="activeView === 'admin'" role="tab" [attr.aria-selected]="activeView === 'admin'" aria-controls="planner-panel-admin" (click)="setView('admin')">
+        <button type="button" [class.active]="activeView === 'admin'" [attr.aria-current]="activeView === 'admin' ? 'page' : null" (click)="setView('admin')">
           <i class="fas fa-gear me-1" aria-hidden="true"></i>Admin
         </button>
       </div>
@@ -48,8 +46,9 @@
   </nav>
 
   <main class="planner-content" id="planner-main" tabindex="-1">
+    <h1 class="sr-only">Roadwork planner workspace</h1>
     @if (activeView === 'dashboard') {
-    <section id="planner-panel-projects" role="tabpanel" aria-label="Projects dashboard">
+    <section id="planner-panel-projects" aria-label="Projects dashboard">
       <app-project-dashboard (addProject)="showAddForm()" (editProject)="showEditForm($event)"
         (viewBrief)="showBrief($event)">
       </app-project-dashboard>
@@ -57,27 +56,27 @@
     }
 
     @if (activeView === 'form') {
-    <section id="planner-panel-projects" role="tabpanel" aria-label="Project form">
+    <section id="planner-panel-projects" aria-label="Project form">
       <app-project-input-form [project]="selectedProject" (saved)="onFormSaved($event)" (cancelled)="goToDashboard()">
       </app-project-input-form>
     </section>
     }
 
     @if (activeView === 'brief') {
-    <section id="planner-panel-projects" role="tabpanel" aria-label="Impact brief">
+    <section id="planner-panel-projects" aria-label="Impact brief">
       <app-impact-brief [project]="selectedProject" (back)="goToDashboard()">
       </app-impact-brief>
     </section>
     }
 
     @if (activeView === 'map') {
-    <section id="planner-panel-map" role="tabpanel" aria-label="Map view">
+    <section id="planner-panel-map" aria-label="Map view">
       <app-impact-map [projects]="allProjects" [focusedProject]="selectedProject"></app-impact-map>
     </section>
     }
 
     @if (activeView === 'admin') {
-    <section id="planner-panel-admin" role="tabpanel" aria-label="Admin metadata">
+    <section id="planner-panel-admin" aria-label="Admin metadata">
       <app-admin-metadata></app-admin-metadata>
     </section>
     }

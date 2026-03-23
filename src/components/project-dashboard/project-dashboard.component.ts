@@ -1,4 +1,4 @@
-import { Component, OnInit, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, Output, EventEmitter, ElementRef, ViewChild } from '@angular/core';
 import { RoadworkProject } from '../../models/roadwork-project.model';
 import { RoadworkService } from '../../services/roadwork.service';
 import { AiSummaryService } from '../../services/ai-summary.service';
@@ -14,11 +14,13 @@ export class ProjectDashboardComponent implements OnInit {
   @Output() addProject = new EventEmitter<void>();
   @Output() editProject = new EventEmitter<RoadworkProject>();
   @Output() viewBrief = new EventEmitter<RoadworkProject>();
+  @ViewChild('csvUploadInput') csvUploadInput?: ElementRef<HTMLInputElement>;
 
   projects: RoadworkProject[] = [];
   csvError: string | null = null;
   showDeleteConfirm = false;
   projectToDelete: RoadworkProject | null = null;
+  statusMessage = '';
 
   importing = false;
 
@@ -33,21 +35,30 @@ export class ProjectDashboardComponent implements OnInit {
 
   loadProjects(): void {
     this.roadworkService.getAll().subscribe({
-      next: (projects) => this.projects = projects,
+      next: (projects) => {
+        this.projects = projects;
+      },
       error: () => {
         this.csvError = 'Failed to load projects from backend API.';
       }
     });
   }
 
+  openCsvPicker(): void {
+    this.csvUploadInput?.nativeElement.click();
+  }
+
   importOdotEvents(): void {
     this.importing = true;
+    this.csvError = null;
+    this.statusMessage = 'Importing ODOT events.';
     this.roadworkService.importFromEventsJson().subscribe({
       next: (projects) => {
         this.roadworkService.saveMany(projects).subscribe({
           next: () => {
             this.loadProjects();
             this.importing = false;
+            this.statusMessage = `Imported ${projects.length} roadwork projects from ODOT events.`;
           },
           error: () => {
             this.csvError = 'Failed to persist imported projects.';
@@ -64,6 +75,7 @@ export class ProjectDashboardComponent implements OnInit {
 
   onCsvUpload(event: Event): void {
     this.csvError = null;
+    this.statusMessage = '';
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
@@ -81,7 +93,10 @@ export class ProjectDashboardComponent implements OnInit {
       }
 
       this.roadworkService.saveMany(parsed as RoadworkProject[]).subscribe({
-        next: () => this.loadProjects(),
+        next: () => {
+          this.loadProjects();
+          this.statusMessage = `Uploaded ${parsed.length} projects from CSV.`;
+        },
         error: () => this.csvError = 'Failed to persist uploaded CSV projects.'
       });
     };
@@ -97,7 +112,10 @@ export class ProjectDashboardComponent implements OnInit {
     project.publicNotice = brief.publicNotice;
 
     this.roadworkService.save(project).subscribe({
-      next: (savedProject) => this.viewBrief.emit(savedProject),
+      next: (savedProject) => {
+        this.statusMessage = `Generated impact brief for ${savedProject.projectName}.`;
+        this.viewBrief.emit(savedProject);
+      },
       error: () => this.csvError = 'Failed to save generated impact brief.'
     });
   }
@@ -110,7 +128,10 @@ export class ProjectDashboardComponent implements OnInit {
   deleteConfirmed(): void {
     if (this.projectToDelete?.id) {
       this.roadworkService.delete(this.projectToDelete.id).subscribe({
-        next: () => this.loadProjects(),
+        next: () => {
+          this.loadProjects();
+          this.statusMessage = 'Project deleted.';
+        },
         error: () => this.csvError = 'Failed to delete project.'
       });
     }
