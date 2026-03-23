@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, of, forkJoin } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import { RoadworkProject } from '../models/roadwork-project.model';
 
 const STORAGE_KEY = 'roadwork_projects';
@@ -66,9 +66,136 @@ export class RoadworkService {
   }
 
   importFromEventsJson(): Observable<RoadworkProject[]> {
-    return this.http.get<any[]>('/assets/roadwork-events.json').pipe(
-      map(events => events.map(e => this.mapEventToProject(e)))
+    const constructions$ = this.http.get<any>('/assets/roadwork-constructions.json').pipe(
+      map((payload) => Array.isArray(payload?.value) ? payload.value : []),
+      catchError(() => of([]))
     );
+
+    const events$ = this.http.get<any[]>('/assets/roadwork-events.json').pipe(
+      catchError(() => of([]))
+    );
+
+    return forkJoin({ constructions: constructions$, events: events$ }).pipe(
+      map(({ constructions, events }) => {
+        const constructionProjects = constructions
+          .map((construction: any) => this.mapConstructionToProject(construction))
+          .filter((project: RoadworkProject | null): project is RoadworkProject => project !== null);
+
+        if (constructionProjects.length > 0) {
+          return constructionProjects;
+        }
+
+        return events.map((event) => this.mapEventToProject(event));
+      })
+    );
+  }
+
+  private mapConstructionToProject(construction: any): RoadworkProject | null {
+    const routePath = this.parsePolylineToPositions(
+      construction?.WorkZoneLines?.[0]?.Polyline ??
+      construction?.workZoneLines?.[0]?.Polyline ??
+      construction?.Polyline
+    );
+
+    const rawLat = Number(construction?.Latitude);
+    const rawLng = Number(construction?.Longitude);
+    const lat = this.isValidLatLng(rawLat, rawLng) ? rawLat : (routePath[0]?.[1] ?? NaN);
+    const lng = this.isValidLatLng(rawLat, rawLng) ? rawLng : (routePath[0]?.[0] ?? NaN);
+
+    if (!this.isValidLatLng(lat, lng)) {
+      return null;
+    }
+
+    return {
+      id: construction?.Id || construction?.WorkZoneProjectId,
+      projectName: construction?.RouteName || 'ODOT Planned Roadwork',
+      description: construction?.Description || '',
+      location: construction?.Location || construction?.District || 'Ohio',
+      roadSegment: this.buildRoadSegment(construction),
+      lat,
+      lng,
+      startDate: this.toDateStr(construction?.StartDate),
+      endDate: this.toDateStr(construction?.EndDate),
+      impactLevel: this.mapConstructionImpactLevel(construction?.Level),
+      estimatedDailyTraffic: 0,
+      status: this.mapConstructionStatus(construction?.Status),
+      routePath,
+    };
+  }
+
+  private buildRoadSegment(construction: any): string {
+    const routeName = construction?.RouteName || '';
+    const direction = construction?.Direction || '';
+    const location = construction?.Location || '';
+    return [routeName, direction, location].filter((part: string) => !!part?.trim()).join(' - ');
+  }
+
+  private toDateStr(value: string): string {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('en-US', {
+      month: '2-digit',
+      day: '2-digit',
+      year: 'numeric'
+    });
+  }
+
+  private mapConstructionImpactLevel(level: unknown): 'Low' | 'Medium' | 'High' {
+    const normalized = String(level ?? '').trim().toLowerCase();
+    if (normalized === 'high') return 'High';
+    if (normalized === 'low') return 'Low';
+    return 'Medium';
+  }
+
+  private mapConstructionStatus(status: unknown): 'Draft' | 'Active' | 'Completed' {
+    const normalized = String(status ?? '').trim().toLowerCase();
+    if (normalized.includes('complete') || normalized.includes('close') || normalized.includes('ended')) {
+      return 'Completed';
+    }
+    if (normalized.includes('active') || normalized.includes('open') || normalized.includes('planned')) {
+      return 'Active';
+    }
+    return 'Draft';
+  }
+
+  private parsePolylineToPositions(polyline: unknown): [number, number][] {
+    if (!Array.isArray(polyline) || polyline.length === 0) {
+      return [];
+    }
+
+    const numberList = polyline.every((item) => typeof item === 'number');
+    if (numberList) {
+      const coords = polyline as number[];
+      const positions: [number, number][] = [];
+      for (let i = 0; i + 1 < coords.length; i += 2) {
+        const lng = Number(coords[i]);
+        const lat = Number(coords[i + 1]);
+        if (this.isValidLatLng(lat, lng)) {
+          positions.push([lng, lat]);
+        }
+      }
+      return positions;
+    }
+
+    const positions: [number, number][] = [];
+    for (const point of polyline as any[]) {
+      if (Array.isArray(point) && point.length >= 2) {
+        const lng = Number(point[0]);
+        const lat = Number(point[1]);
+        if (this.isValidLatLng(lat, lng)) {
+          positions.push([lng, lat]);
+        }
+      }
+    }
+
+    return positions;
+  }
+
+  private isValidLatLng(lat: number, lng: number): boolean {
+    return Number.isFinite(lat) && Number.isFinite(lng) &&
+      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 &&
+      !(lat === 0 && lng === 0);
   }
 
   private mapEventToProject(event: any): RoadworkProject {

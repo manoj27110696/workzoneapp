@@ -5,7 +5,7 @@
     <span class="legend-dot low"></span> Low Impact
   </div>
   <div #mapContainer class="azure-map"></div>
-  @if (!projects.length) {
+  @if (!displayedProjectsCount) {
   <div class="map-empty">No projects with coordinates to display.</div>
   }
 </div>

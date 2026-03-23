@@ -70,6 +70,10 @@ export class RoadworkPlannerPageComponent implements OnInit {
   }
 
   setView(view: ActiveView): void {
+    if (view === 'map') {
+      // Ensure map gets latest imported/saved projects from local storage.
+      this.refreshProjects();
+    }
     this.activeView = view;
   }
 }

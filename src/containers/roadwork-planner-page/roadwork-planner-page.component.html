@@ -60,7 +60,7 @@
     }
 
     @if (activeView === 'map') {
-    <app-impact-map [projects]="allProjects"></app-impact-map>
+    <app-impact-map [projects]="allProjects" [focusedProject]="selectedProject"></app-impact-map>
     }
 
     @if (activeView === 'admin') {

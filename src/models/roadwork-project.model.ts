@@ -12,6 +12,7 @@ export interface RoadworkProject {
   estimatedDailyTraffic: number;
   status: 'Draft' | 'Active' | 'Completed';
   createdAt?: string;
+  routePath?: [number, number][];
   // AI-generated fields
   congestionWindows?: string[];
   detourSuggestions?: string[];
