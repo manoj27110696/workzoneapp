@@ -30,11 +30,6 @@ var azureMapsOptions = new AzureMapsOptions
         ?? string.Empty
 };
 
-if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
-{
-    throw new InvalidOperationException("AZURE_MAPS_KEY must be provided when automating polyline generation.");
-}
-
 var databaseOptions = new DatabaseOptions
 {
     Provider = Environment.GetEnvironmentVariable("ROADWORK_DB_PROVIDER") ?? "Sqlite",
@@ -62,6 +57,11 @@ builder.Services.AddSingleton(azureMapsOptions);
 builder.Services.AddHttpClient<AzureMapsRoutingService>();
 
 var app = builder.Build();
+
+if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
+{
+    app.Logger.LogWarning("AZURE_MAPS_KEY is not configured. Segment and detour automation endpoints will return 503 until configured.");
+}
 
 app.UseExceptionHandler();
 
@@ -140,8 +140,17 @@ projectGroup.MapDelete("/{id}", async Task<IResult>
 static async Task<IResult> HandleResolveRoadSegment(
     SegmentRouteRequest request,
     AzureMapsRoutingService routingService,
+    AzureMapsOptions azureMapsOptions,
     CancellationToken cancellationToken)
 {
+    if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
+    {
+        return TypedResults.Problem(
+            title: "Azure Maps key is not configured",
+            detail: "Set AZURE_MAPS_KEY in your environment or .env file to use route automation endpoints.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
     var points = await routingService.GetRoutePointsAsync(
         request.HeadLatitude,
         request.HeadLongitude,
@@ -170,8 +179,17 @@ static async Task<IResult> HandleResolveRoadSegment(
 static async Task<IResult> HandleResolveRoadSegmentByQuery(
     SegmentQueryRouteRequest request,
     AzureMapsRoutingService routingService,
+    AzureMapsOptions azureMapsOptions,
     CancellationToken cancellationToken)
 {
+    if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
+    {
+        return TypedResults.Problem(
+            title: "Azure Maps key is not configured",
+            detail: "Set AZURE_MAPS_KEY in your environment or .env file to use route automation endpoints.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
     var start = await routingService.SearchAddressAsync(request.StartQuery, cancellationToken);
     var end = await routingService.SearchAddressAsync(request.EndQuery, cancellationToken);
 
@@ -206,8 +224,17 @@ static async Task<IResult> HandleResolveRoadSegmentByQuery(
 static async Task<IResult> HandleGenerateDetour(
     DetourRequest request,
     AzureMapsRoutingService routingService,
+    AzureMapsOptions azureMapsOptions,
     CancellationToken cancellationToken)
 {
+    if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
+    {
+        return TypedResults.Problem(
+            title: "Azure Maps key is not configured",
+            detail: "Set AZURE_MAPS_KEY in your environment or .env file to use detour generation.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
     if (request.WorkZoneGeometry is null || request.WorkZoneGeometry.Count < 2)
     {
         return TypedResults.BadRequest("At least two work zone coordinates are required to generate a detour.");

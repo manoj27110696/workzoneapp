@@ -37,14 +37,27 @@
 
   <div class="form-two-col">
     <div class="form-row">
-      <label class="form-label required" for="lat">Latitude</label>
-      <kendo-numerictextbox id="lat" formControlName="lat" [decimals]="6" [spinners]="false"
-        placeholder="e.g. 40.7128" aria-label="Latitude" [attr.aria-invalid]="form.get('lat')?.invalid && form.get('lat')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
+      <label class="form-label required" for="headLat">Head Location Latitude</label>
+      <kendo-numerictextbox id="headLat" formControlName="headLat" [decimals]="6" [spinners]="false"
+        placeholder="e.g. 40.7128" aria-label="Head Location Latitude" [attr.aria-invalid]="form.get('headLat')?.invalid && form.get('headLat')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
     <div class="form-row">
-      <label class="form-label required" for="lng">Longitude</label>
-      <kendo-numerictextbox id="lng" formControlName="lng" [decimals]="6" [spinners]="false"
-        placeholder="e.g. -74.0060" aria-label="Longitude" [attr.aria-invalid]="form.get('lng')?.invalid && form.get('lng')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
+      <label class="form-label required" for="headLng">Head Location Longitude</label>
+      <kendo-numerictextbox id="headLng" formControlName="headLng" [decimals]="6" [spinners]="false"
+        placeholder="e.g. -74.0060" aria-label="Head Location Longitude" [attr.aria-invalid]="form.get('headLng')?.invalid && form.get('headLng')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
+    </div>
+  </div>
+
+  <div class="form-two-col">
+    <div class="form-row">
+      <label class="form-label required" for="tailLat">Tail Location Latitude</label>
+      <kendo-numerictextbox id="tailLat" formControlName="tailLat" [decimals]="6" [spinners]="false"
+        placeholder="e.g. 40.7062" aria-label="Tail Location Latitude" [attr.aria-invalid]="form.get('tailLat')?.invalid && form.get('tailLat')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
+    </div>
+    <div class="form-row">
+      <label class="form-label required" for="tailLng">Tail Location Longitude</label>
+      <kendo-numerictextbox id="tailLng" formControlName="tailLng" [decimals]="6" [spinners]="false"
+        placeholder="e.g. -74.0010" aria-label="Tail Location Longitude" [attr.aria-invalid]="form.get('tailLng')?.invalid && form.get('tailLng')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
   </div>
 
@@ -59,16 +72,9 @@
     </div>
   </div>
 
-  <div class="form-two-col">
-    <div class="form-row">
-      <label class="form-label required" for="impactLevel">Impact Level</label>
-      <kendo-dropdownlist id="impactLevel" formControlName="impactLevel" [data]="impactLevels" aria-label="Impact Level"></kendo-dropdownlist>
-    </div>
-    <div class="form-row">
-      <label class="form-label required" for="estimatedDailyTraffic">Est. Daily Traffic</label>
-      <kendo-numerictextbox id="estimatedDailyTraffic" formControlName="estimatedDailyTraffic" [min]="0" [spinners]="false"
-        placeholder="Vehicles per day" aria-label="Estimated Daily Traffic" [attr.aria-invalid]="form.get('estimatedDailyTraffic')?.invalid && form.get('estimatedDailyTraffic')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
-    </div>
+  <div class="form-row">
+    <label class="form-label required" for="impactLevel">Impact Level</label>
+    <kendo-dropdownlist id="impactLevel" formControlName="impactLevel" [data]="impactLevels" aria-label="Impact Level"></kendo-dropdownlist>
   </div>
 
   <div class="form-row">
@@ -131,8 +137,12 @@
           <dd>{{ snapshotStatus }}</dd>
         </div>
         <div class="snapshot-row">
-          <dt>Est. Daily Traffic</dt>
-          <dd>{{ snapshotTraffic }}</dd>
+          <dt>Head Coordinates</dt>
+          <dd>{{ snapshotHeadCoordinates }}</dd>
+        </div>
+        <div class="snapshot-row">
+          <dt>Tail Coordinates</dt>
+          <dd>{{ snapshotTailCoordinates }}</dd>
         </div>
       </dl>
     </section>

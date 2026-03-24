@@ -28,17 +28,24 @@ export class ProjectInputFormComponent implements OnInit {
 
   ngOnInit(): void {
     const toDate = (val: string | undefined) => val ? new Date(val) : null;
+
+    const headLat = this.project?.headLat ?? this.project?.lat ?? 0;
+    const headLng = this.project?.headLng ?? this.project?.lng ?? 0;
+    const tailLat = this.project?.tailLat ?? this.project?.lat ?? 0;
+    const tailLng = this.project?.tailLng ?? this.project?.lng ?? 0;
+
     this.form = this.fb.group({
       projectName: [this.project?.projectName ?? '', [Validators.required, Validators.maxLength(100)]],
       description: [this.project?.description ?? '', Validators.required],
       location: [this.project?.location ?? '', Validators.required],
       roadSegment: [this.project?.roadSegment ?? '', Validators.required],
-      lat: [this.project?.lat ?? 0, [Validators.required, Validators.min(-90), Validators.max(90)]],
-      lng: [this.project?.lng ?? 0, [Validators.required, Validators.min(-180), Validators.max(180)]],
+      headLat: [headLat, [Validators.required, Validators.min(-90), Validators.max(90)]],
+      headLng: [headLng, [Validators.required, Validators.min(-180), Validators.max(180)]],
+      tailLat: [tailLat, [Validators.required, Validators.min(-90), Validators.max(90)]],
+      tailLng: [tailLng, [Validators.required, Validators.min(-180), Validators.max(180)]],
       startDate: [toDate(this.project?.startDate), Validators.required],
       endDate: [toDate(this.project?.endDate), Validators.required],
       impactLevel: [this.project?.impactLevel ?? 'Medium', Validators.required],
-      estimatedDailyTraffic: [this.project?.estimatedDailyTraffic ?? 0, [Validators.required, Validators.min(0)]],
       status: [this.project?.status ?? 'Draft', Validators.required],
     });
   }
@@ -54,6 +61,8 @@ export class ProjectInputFormComponent implements OnInit {
     this.roadworkService.save({
       ...this.project,
       ...raw,
+      lat: Number(raw.headLat ?? 0),
+      lng: Number(raw.headLng ?? 0),
       startDate: toDateStr(raw.startDate),
       endDate: toDateStr(raw.endDate),
     }).subscribe({
@@ -67,8 +76,8 @@ export class ProjectInputFormComponent implements OnInit {
   }
 
   get hasValidCoordinates(): boolean {
-    const lat = Number(this.form?.get('lat')?.value);
-    const lng = Number(this.form?.get('lng')?.value);
+    const lat = Number(this.form?.get('headLat')?.value);
+    const lng = Number(this.form?.get('headLng')?.value);
 
     return Number.isFinite(lat) && Number.isFinite(lng)
       && lat >= -90 && lat <= 90
@@ -80,8 +89,8 @@ export class ProjectInputFormComponent implements OnInit {
       return null;
     }
 
-    const lat = Number(this.form.get('lat')?.value);
-    const lng = Number(this.form.get('lng')?.value);
+    const lat = Number(this.form.get('headLat')?.value);
+    const lng = Number(this.form.get('headLng')?.value);
     const latDelta = 0.02;
     const lngDelta = 0.02;
 
@@ -99,8 +108,8 @@ export class ProjectInputFormComponent implements OnInit {
       return null;
     }
 
-    const lat = Number(this.form.get('lat')?.value);
-    const lng = Number(this.form.get('lng')?.value);
+    const lat = Number(this.form.get('headLat')?.value);
+    const lng = Number(this.form.get('headLng')?.value);
     return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=14/${lat}/${lng}`;
   }
 
@@ -140,13 +149,24 @@ export class ProjectInputFormComponent implements OnInit {
     return `${startDate} to ${endDate}`;
   }
 
-  get snapshotTraffic(): string {
-    const traffic = Number(this.form?.get('estimatedDailyTraffic')?.value);
-    if (!Number.isFinite(traffic) || traffic <= 0) {
+  get snapshotHeadCoordinates(): string {
+    const lat = Number(this.form?.get('headLat')?.value);
+    const lng = Number(this.form?.get('headLng')?.value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       return 'Not set';
     }
 
-    return traffic.toLocaleString('en-US');
+    return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  }
+
+  get snapshotTailCoordinates(): string {
+    const lat = Number(this.form?.get('tailLat')?.value);
+    const lng = Number(this.form?.get('tailLng')?.value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return 'Not set';
+    }
+
+    return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
   }
 
   get snapshotImpactClass(): string {

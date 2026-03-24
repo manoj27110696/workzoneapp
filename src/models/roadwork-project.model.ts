@@ -7,13 +7,17 @@ export interface RoadworkProject {
   projectName: string;
   description: string;
   location: string;
+  headLat?: number;
+  headLng?: number;
+  tailLat?: number;
+  tailLng?: number;
   lat: number;
   lng: number;
   roadSegment: string;
   startDate: string;
   endDate: string;
   impactLevel: 'Low' | 'Medium' | 'High';
-  estimatedDailyTraffic: number;
+  estimatedDailyTraffic?: number;
   status: 'Draft' | 'Active' | 'Completed';
   createdAt?: string;
   routePath?: [number, number][];

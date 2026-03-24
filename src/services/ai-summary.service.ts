@@ -28,7 +28,7 @@ export class AiSummaryService {
   private estimateCongestionWindows(project: RoadworkProject): string[] {
     const windows: string[] = [];
     const level = project.impactLevel;
-    const traffic = project.estimatedDailyTraffic;
+    const traffic = project.estimatedDailyTraffic ?? 0;
 
     if (level === 'High' || traffic > 10000) {
       windows.push('Weekdays 7:00 AM – 9:00 AM (Morning Peak)');
@@ -55,11 +55,15 @@ export class AiSummaryService {
   }
 
   private buildImpactSummary(project: RoadworkProject, windows: string[]): string {
+    const traffic = project.estimatedDailyTraffic ?? 0;
+    const trafficSentence = traffic > 0
+      ? ` with approximately ${traffic.toLocaleString()} vehicles affected per day`
+      : '';
+
     return (
       `The ${project.projectName} project on ${project.roadSegment || project.location} is scheduled ` +
       `from ${project.startDate} to ${project.endDate}. ` +
-      `This project has an estimated impact level of ${project.impactLevel} with approximately ` +
-      `${project.estimatedDailyTraffic.toLocaleString()} vehicles affected per day. ` +
+      `This project has an estimated impact level of ${project.impactLevel}${trafficSentence}. ` +
       `Peak congestion is expected during: ${windows.slice(0, 2).join(', ')}. ` +
       `Travelers are advised to allow additional travel time or use available detour routes. ` +
       `${project.description}`

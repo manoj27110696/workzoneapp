@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RoadworkPlanner.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c366af1b1ae0346339860a2fb7d768ef1ba389fd")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9572dfd54fc6ba748ecba0efbf980103ff47df01")]
 [assembly: System.Reflection.AssemblyProductAttribute("RoadworkPlanner.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RoadworkPlanner.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

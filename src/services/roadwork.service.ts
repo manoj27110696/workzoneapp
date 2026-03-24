@@ -66,7 +66,7 @@ export class RoadworkService {
   }
 
   importFromEventsJson(): Observable<RoadworkProject[]> {
-    const constructions$ = this.http.get<any>('/assets/roadwork-constructions.json').pipe(
+    const constructions$ = this.http.get<any>('/assets/roadwork-events.json').pipe(
       map((payload) => Array.isArray(payload?.value) ? payload.value : []),
       catchError(() => of([]))
     );
@@ -112,6 +112,10 @@ export class RoadworkService {
       description: construction?.Description || '',
       location: construction?.Location || construction?.District || 'Ohio',
       roadSegment: this.buildRoadSegment(construction),
+      headLat: lat,
+      headLng: lng,
+      tailLat: routePath.length ? routePath[routePath.length - 1][1] : lat,
+      tailLng: routePath.length ? routePath[routePath.length - 1][0] : lng,
       lat,
       lng,
       startDate: this.toDateStr(construction?.StartDate),
@@ -216,6 +220,10 @@ export class RoadworkService {
       description: event.Description || '',
       location: loc?.County ? `${loc.County}, OH` : '',
       roadSegment: segment,
+      headLat: loc?.Latitude ?? 0,
+      headLng: loc?.Longitude ?? 0,
+      tailLat: event?.TailLocation?.Latitude ?? loc?.Latitude ?? 0,
+      tailLng: event?.TailLocation?.Longitude ?? loc?.Longitude ?? 0,
       lat: loc?.Latitude ?? 0,
       lng: loc?.Longitude ?? 0,
       startDate: toDateStr(event.ScheduleStart),
@@ -239,8 +247,12 @@ export class RoadworkService {
         projectName: obj['project_name'] || obj['name'] || '',
         description: obj['description'] || '',
         location: obj['location'] || '',
-        lat: parseFloat(obj['lat'] || obj['latitude'] || '0'),
-        lng: parseFloat(obj['lng'] || obj['longitude'] || '0'),
+        headLat: parseFloat(obj['head_lat'] || obj['head_latitude'] || obj['lat'] || obj['latitude'] || '0'),
+        headLng: parseFloat(obj['head_lng'] || obj['head_longitude'] || obj['lng'] || obj['longitude'] || '0'),
+        tailLat: parseFloat(obj['tail_lat'] || obj['tail_latitude'] || obj['lat'] || obj['latitude'] || '0'),
+        tailLng: parseFloat(obj['tail_lng'] || obj['tail_longitude'] || obj['lng'] || obj['longitude'] || '0'),
+        lat: parseFloat(obj['lat'] || obj['latitude'] || obj['head_lat'] || obj['head_latitude'] || '0'),
+        lng: parseFloat(obj['lng'] || obj['longitude'] || obj['head_lng'] || obj['head_longitude'] || '0'),
         roadSegment: obj['road_segment'] || obj['segment'] || '',
         startDate: obj['start_date'] || '',
         endDate: obj['end_date'] || '',
