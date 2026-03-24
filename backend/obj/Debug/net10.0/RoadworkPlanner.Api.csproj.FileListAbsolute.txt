@@ -58,3 +58,5 @@ C:\Users\mkommag1\source\repos\AI-Team-3-RoadWorkImpactPlanner\backend\obj\Debug
 C:\Users\mkommag1\source\repos\AI-Team-3-RoadWorkImpactPlanner\backend\obj\Debug\net10.0\RoadworkPlanner.Api.pdb
 C:\Users\mkommag1\source\repos\AI-Team-3-RoadWorkImpactPlanner\backend\obj\Debug\net10.0\RoadworkPlanner.Api.genruntimeconfig.cache
 C:\Users\mkommag1\source\repos\AI-Team-3-RoadWorkImpactPlanner\backend\obj\Debug\net10.0\ref\RoadworkPlanner.Api.dll
+C:\Users\mkommag1\source\repos\AI-Team-3-RoadWorkImpactPlanner\backend\bin\Debug\net10.0\DotNetEnv.dll
+C:\Users\mkommag1\source\repos\AI-Team-3-RoadWorkImpactPlanner\backend\bin\Debug\net10.0\Sprache.dll

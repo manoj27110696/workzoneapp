@@ -10,10 +10,11 @@
 using System;
 using System.Reflection;
 
+[assembly: Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute("21735f1b-0680-4c3e-8e6c-1dd32625cae7")]
 [assembly: System.Reflection.AssemblyCompanyAttribute("RoadworkPlanner.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c3a160c345147c32077274ce7b09bd954d7124a6")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c366af1b1ae0346339860a2fb7d768ef1ba389fd")]
 [assembly: System.Reflection.AssemblyProductAttribute("RoadworkPlanner.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RoadworkPlanner.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
