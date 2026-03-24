@@ -1,17 +1,38 @@
+using System.Linq;
+using DotNetEnv;
 using RoadworkPlanner.Api.Data;
 using RoadworkPlanner.Api.Features.Projects;
 using RoadworkPlanner.Api.Services.AzureMaps;
+
+
+
+
+// --- Detour endpoint types and handler ---
+
+// Move this class to the end of the file, after all top-level statements
+
+var rootEnvPath = Path.Combine(Directory.GetCurrentDirectory(), "..", ".env");
+if (File.Exists(rootEnvPath))
+{
+    Env.Load(rootEnvPath);
+}
+else
+{
+    Env.Load();
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
 var azureMapsOptions = new AzureMapsOptions
 {
-    SubscriptionKey = Environment.GetEnvironmentVariable("AZURE_MAPS_SUBSCRIPTION_KEY") ?? string.Empty
+    SubscriptionKey = builder.Configuration["AZURE_MAPS_KEY"]
+        ?? Environment.GetEnvironmentVariable("AZURE_MAPS_KEY")
+        ?? string.Empty
 };
 
 if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
 {
-    throw new InvalidOperationException("AZURE_MAPS_SUBSCRIPTION_KEY must be provided when automating polyline generation.");
+    throw new InvalidOperationException("AZURE_MAPS_KEY must be provided when automating polyline generation.");
 }
 
 var databaseOptions = new DatabaseOptions
@@ -61,34 +82,15 @@ using (var scope = app.Services.CreateScope())
 var projectGroup = app.MapGroup("/api/projects").WithTags("Projects");
 
 var segmentGroup = projectGroup.MapGroup("/segments");
-segmentGroup.MapPost("/resolve", async (SegmentRouteRequest request, AzureMapsRoutingService routingService, CancellationToken cancellationToken) =>
-    {
-        var points = await routingService.GetRoutePointsAsync(
-            request.HeadLatitude,
-            request.HeadLongitude,
-            request.TailLatitude,
-            request.TailLongitude,
-            cancellationToken);
-
-        if (points.Count == 0)
-        {
-            return TypedResults.BadRequest("Unable to resolve a route for the supplied coordinates.");
-        }
-
-        var candidate = points[0];
-        var segmentName = string.IsNullOrWhiteSpace(request.RoadSegment)
-            ? request.BuildSegmentName()
-            : request.RoadSegment;
-
-        return TypedResults.Ok(new SegmentRouteResponse(
-            segmentName,
-            candidate.Latitude,
-            candidate.Longitude,
-            new[] { new WorkZoneLineDto(points.Select(point => new[] { point.Longitude, point.Latitude }).ToList()) }
-        ));
-    })
+segmentGroup.MapPost("/resolve", HandleResolveRoadSegment)
     .WithName("ResolveRoadSegment")
     .WithSummary("Generate a segment polyline using Azure Maps");
+segmentGroup.MapPost("/resolve-by-query", HandleResolveRoadSegmentByQuery)
+    .WithName("ResolveRoadSegmentByQuery")
+    .WithSummary("Generate a segment polyline by searching for start and end queries");
+segmentGroup.MapPost("/detours", HandleGenerateDetour)
+    .WithName("GenerateDetour")
+    .WithSummary("Calculate detour alternatives around a work zone");
 
 projectGroup.MapGet("/", async (IRoadworkProjectsRepository repository, CancellationToken cancellationToken) =>
     {
@@ -133,5 +135,114 @@ projectGroup.MapDelete("/{id}", async Task<IResult>
     })
     .WithName("DeleteProject")
     .WithSummary("Delete a roadwork project");
+
+
+static async Task<IResult> HandleResolveRoadSegment(
+    SegmentRouteRequest request,
+    AzureMapsRoutingService routingService,
+    CancellationToken cancellationToken)
+{
+    var points = await routingService.GetRoutePointsAsync(
+        request.HeadLatitude,
+        request.HeadLongitude,
+        request.TailLatitude,
+        request.TailLongitude,
+        cancellationToken);
+
+    if (points.Count == 0)
+    {
+        return TypedResults.BadRequest("Unable to resolve a route for the supplied coordinates.");
+    }
+
+    var candidate = points[0];
+    var segmentName = string.IsNullOrWhiteSpace(request.RoadSegment)
+        ? request.BuildSegmentName()
+        : request.RoadSegment;
+
+    return TypedResults.Ok(new SegmentRouteResponse(
+        segmentName,
+        candidate.Latitude,
+        candidate.Longitude,
+        new[] { new WorkZoneLineDto(points.Select(point => new[] { point.Longitude, point.Latitude }).ToList()) }
+    ));
+}
+
+static async Task<IResult> HandleResolveRoadSegmentByQuery(
+    SegmentQueryRouteRequest request,
+    AzureMapsRoutingService routingService,
+    CancellationToken cancellationToken)
+{
+    var start = await routingService.SearchAddressAsync(request.StartQuery, cancellationToken);
+    var end = await routingService.SearchAddressAsync(request.EndQuery, cancellationToken);
+
+    if (start is null || end is null)
+    {
+        return TypedResults.BadRequest("Unable to find coordinates for the supplied queries.");
+    }
+
+    var points = await routingService.GetRoutePointsAsync(
+        start.Latitude,
+        start.Longitude,
+        end.Latitude,
+        end.Longitude,
+        cancellationToken);
+
+    if (!points.Any())
+    {
+        return TypedResults.BadRequest("Unable to resolve a route for the supplied coordinates.");
+    }
+
+    var candidate = points[0];
+    var segmentName = request.BuildSegmentName();
+
+    return TypedResults.Ok(new SegmentRouteResponse(
+        segmentName,
+        candidate.Latitude,
+        candidate.Longitude,
+        new[] { new WorkZoneLineDto(points.Select(point => new[] { point.Longitude, point.Latitude }).ToList()) }
+    ));
+}
+
+static async Task<IResult> HandleGenerateDetour(
+    DetourRequest request,
+    AzureMapsRoutingService routingService,
+    CancellationToken cancellationToken)
+{
+    if (request.WorkZoneGeometry is null || request.WorkZoneGeometry.Count < 2)
+    {
+        return TypedResults.BadRequest("At least two work zone coordinates are required to generate a detour.");
+    }
+
+    if (request.MaxAlternatives < 1)
+    {
+        return TypedResults.BadRequest("Max alternatives must be at least 1.");
+    }
+
+    var azureRequest = new AzureDetourRequest(
+        request.StartLatitude,
+        request.StartLongitude,
+        request.EndLatitude,
+        request.EndLongitude,
+        request.WorkZoneGeometry,
+        request.MaxAlternatives);
+
+    var detourRoutes = await routingService.GetDetourRoutesAsync(azureRequest, cancellationToken);
+    if (!detourRoutes.Any())
+    {
+        return TypedResults.NotFound("Azure Maps did not return any detour alternatives.");
+    }
+
+    var alternatives = detourRoutes
+        .OrderBy(route => route.Summary.TravelTimeInSeconds)
+        .Select(route => new DetourRouteDto(
+            new DetourSummaryDto(
+                route.Summary.TravelTimeInSeconds,
+                route.Summary.LengthInMeters,
+                route.Summary.TrafficDelayInSeconds),
+            route.Points))
+        .ToList();
+
+    return TypedResults.Ok(new DetourResponse(request.ProjectId, alternatives));
+}
 
 app.Run();

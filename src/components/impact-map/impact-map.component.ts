@@ -1,5 +1,8 @@
 import { Component, Input, OnChanges, AfterViewInit, ElementRef, ViewChild, SimpleChanges } from '@angular/core';
+import { finalize } from 'rxjs/operators';
 import { RoadworkProject } from '../../models/roadwork-project.model';
+import { DetourRequest, DetourResponse, DetourRoute } from '../../models/detour.model';
+import { DetourService } from '../../services/detour.service';
 import * as atlas from 'azure-maps-control';
 import { environment } from 'src/enviroments/enviroment';
 
@@ -16,6 +19,9 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   displayedProjectsCount = 0;
   displayedProjects: RoadworkProject[] = [];
   mapStatusMessage = '';
+
+  private detourSource!: atlas.source.DataSource;
+  private detourRequestInFlight = false;
 
   private map!: atlas.Map;
   private dataSource!: atlas.source.DataSource;
@@ -35,6 +41,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       [-82.8408, 41.7306]
     ]
   };
+
+  constructor(private readonly detourService: DetourService) { }
 
   ngAfterViewInit(): void {
     this.initMap();
@@ -79,6 +87,18 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       // Initialize DataSource
       this.dataSource = new atlas.source.DataSource();
       this.map.sources.add(this.dataSource);
+
+      // DataSource for detour previews
+      this.detourSource = new atlas.source.DataSource();
+      this.map.sources.add(this.detourSource);
+
+      const detourLayer = new atlas.layer.LineLayer(this.detourSource, 'detour-layer', {
+        strokeColor: '#38bdf8',
+        strokeWidth: 6,
+        lineJoin: 'round',
+        lineCap: 'round'
+      });
+      this.map.layers.add(detourLayer);
 
       await this.ensureConstructionIconLoaded();
 
@@ -164,6 +184,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     if (!this.dataSource) {
       return;
     }
+
+    this.clearDetour();
 
     this.dataSource.clear();
     const pointFeatures: atlas.data.Feature<any, any>[] = [];
@@ -429,6 +451,30 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     divider.style.background = 'rgba(255, 255, 255, 0.45)';
     body.append(divider);
 
+    const detourButton = document.createElement('button');
+    detourButton.type = 'button';
+    detourButton.textContent = 'SHOW DETOUR OPTIONS';
+    detourButton.style.width = '100%';
+    detourButton.style.padding = '12px 16px';
+    detourButton.style.border = '1px solid rgba(255, 255, 255, 0.8)';
+    detourButton.style.background = 'transparent';
+    detourButton.style.color = '#ffffff';
+    detourButton.style.fontSize = '13px';
+    detourButton.style.fontWeight = '700';
+    detourButton.style.cursor = 'pointer';
+    detourButton.style.letterSpacing = '0.02em';
+    detourButton.addEventListener('click', () => {
+      this.requestDetourForProject(properties);
+      this.popup.setOptions({
+        content: this.buildPopupContent(shape, popupPosition, expanded),
+        position: popupPosition,
+        pixelOffset: [190, -28],
+        closeButton: false
+      });
+      this.popup.open(this.map);
+    });
+    body.append(detourButton);
+
     const workZoneButton = document.createElement('button');
     workZoneButton.type = 'button';
     workZoneButton.textContent = 'SHOW WORK ZONE';
@@ -500,11 +546,13 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   }
 
   focusProjectFromList(project: RoadworkProject): void {
+    this.clearDetour();
     this.showWorkZone(project);
     this.mapStatusMessage = `Focused map on ${project.projectName}.`;
   }
 
   private showWorkZone(properties: Partial<RoadworkProject>): void {
+    this.clearDetour();
     const routePath = this.getRoutePath(properties as RoadworkProject);
     if (routePath.length < 2) {
       return;
@@ -518,5 +566,107 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       bounds: routeBounds,
       padding: 120
     });
+  }
+
+  private requestDetourForProject(properties: Partial<RoadworkProject>): void {
+    if (this.detourRequestInFlight) {
+      this.mapStatusMessage = 'Detour request is already running. Please wait.';
+      return;
+    }
+
+    const routePath = this.getRoutePath(properties as RoadworkProject);
+    if (routePath.length < 2) {
+      this.mapStatusMessage = 'A mapped route path is required to calculate a detour.';
+      return;
+    }
+
+    const [startLng, startLat] = routePath[0];
+    const [endLng, endLat] = routePath[routePath.length - 1];
+    const points = routePath.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
+    const projectIdentifier = properties.id ?? properties.projectName ?? properties.roadSegment ?? 'project';
+    const request: DetourRequest = {
+      projectId: projectIdentifier,
+      startLatitude: startLat,
+      startLongitude: startLng,
+      endLatitude: endLat,
+      endLongitude: endLng,
+      workZoneGeometry: points,
+      maxAlternatives: 3
+    };
+
+    this.clearDetour();
+    this.detourRequestInFlight = true;
+    this.mapStatusMessage = 'Calculating detour options...';
+
+    this.detourService.calculateDetour(request).pipe(
+      finalize(() => (this.detourRequestInFlight = false))
+    ).subscribe({
+      next: (response) => this.handleDetourResponse(response, properties.projectName),
+      error: (error) => {
+        console.error('Detour calculation failed', error);
+        this.mapStatusMessage = 'Unable to calculate detour options right now.';
+      }
+    });
+  }
+
+  private handleDetourResponse(response: DetourResponse, projectName?: string): void {
+    if (!response.alternatives.length) {
+      this.mapStatusMessage = 'Azure Maps did not return any detour alternatives.';
+      return;
+    }
+
+    const bestRoute = this.getBestDetourRoute(response.alternatives);
+    if (!bestRoute) {
+      this.mapStatusMessage = 'Detour service returned no valid routes.';
+      return;
+    }
+
+    this.renderDetourRoute(bestRoute);
+
+    const travelMinutes = Math.max(1, Math.round(bestRoute.summary.travelTimeInSeconds / 60));
+    const trafficMinutes = Math.round(bestRoute.summary.trafficDelayInSeconds / 60);
+    const distanceKm = (bestRoute.summary.lengthInMeters / 1000).toFixed(1);
+    const label = projectName ? ` for ${projectName}` : '';
+    this.mapStatusMessage = `Best detour${label}: ${travelMinutes} min over ${distanceKm} km (traffic delay ${trafficMinutes} min).`;
+  }
+
+  private getBestDetourRoute(routes: DetourRoute[]): DetourRoute | null {
+    return routes.reduce<DetourRoute | null>((best, current) =>
+      !best || current.summary.travelTimeInSeconds < best.summary.travelTimeInSeconds ? current : best,
+      null);
+  }
+
+  private renderDetourRoute(route: DetourRoute): void {
+    if (!this.detourSource) {
+      return;
+    }
+
+    const positions = route.points
+      .map((point) => [point.longitude, point.latitude] as atlas.data.Position)
+      .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+
+    if (positions.length < 2) {
+      return;
+    }
+
+    this.detourSource.clear();
+    const detourFeature = new atlas.data.Feature(new atlas.data.LineString(positions), {
+      featureType: 'detour'
+    });
+    this.detourSource.add(detourFeature);
+
+    const bounds = atlas.data.BoundingBox.fromData([detourFeature]);
+    if (bounds) {
+      this.map.setCamera({
+        bounds,
+        padding: 120
+      });
+    }
+  }
+
+  private clearDetour(): void {
+    if (this.detourSource) {
+      this.detourSource.clear();
+    }
   }
 }
