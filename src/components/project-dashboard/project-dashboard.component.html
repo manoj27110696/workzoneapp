@@ -1,20 +1,4 @@
-<section class="dashboard-shell" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
-<div class="dashboard-header">
-  <h2 class="dashboard-title" id="dashboard-title">Roadwork Impact Planner</h2>
-  <div class="dashboard-actions" role="toolbar" aria-label="Project actions">
-    <button kendoButton class="btn btn-primary" type="button" (click)="addProject.emit()">
-      <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
-    </button>
-    <button kendoButton type="button" class="btn btn-secondary upload-btn" (click)="openCsvPicker()" kendoTooltip title="Upload CSV schedule" aria-describedby="csv-upload-help">
-      <i class="fas fa-file-csv me-2" aria-hidden="true"></i>Upload CSV
-    </button>
-    <label for="csv-upload" class="sr-only">Upload roadwork projects CSV file</label>
-    <input #csvUploadInput id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
-    <button kendoButton class="btn btn-secondary" type="button" (click)="importOdotEvents()" [disabled]="importing" [attr.aria-busy]="importing" kendoTooltip title="Import from ODOT events JSON">
-      <i class="fas fa-download me-2" aria-hidden="true"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
-    </button>
-  </div>
-</div>
+<section class="dashboard-shell dashboard-shell-dark" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
 
 <p id="dashboard-help" class="sr-only">Manage roadwork projects, upload a CSV file, import ODOT events, or use the actions in each row to edit, generate a brief, or delete a project.</p>
 <p id="csv-upload-help" class="sr-only">Opens a file picker for CSV uploads.</p>
@@ -27,8 +11,51 @@
 <div class="alert alert-danger" role="alert" aria-live="assertive">{{ csvError }}</div>
 }
 
-<div class="roadwork-grid-shell" role="region" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
-<kendo-grid [data]="projects" class="roadwork-grid" aria-label="Roadwork projects table">
+  <div class="dashboard-metrics" aria-label="Project summary">
+    <article class="metric-card">
+      <p class="metric-label">Total Projects</p>
+      <p class="metric-value">{{ projects.length }}</p>
+    </article>
+    <article class="metric-card">
+      <p class="metric-label">Active</p>
+      <p class="metric-value">{{ activeProjectsCount }}</p>
+    </article>
+    <article class="metric-card">
+      <p class="metric-label">High Impact</p>
+      <p class="metric-value">{{ highImpactProjectsCount }}</p>
+    </article>
+    <article class="metric-card">
+      <p class="metric-label">Draft</p>
+      <p class="metric-value">{{ draftProjectsCount }}</p>
+    </article>
+    <article class="metric-card">
+      <p class="metric-label">Completed</p>
+      <p class="metric-value">{{ completedProjectsCount }}</p>
+    </article>
+  </div>
+
+  <div class="grid-toolbar" role="toolbar" aria-label="Project actions">
+    <button kendoButton class="btn btn-primary" type="button" (click)="addProject.emit()">
+      <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
+    </button>
+    <button kendoButton type="button" class="btn btn-secondary upload-btn" (click)="openCsvPicker()" kendoTooltip title="Upload CSV schedule" aria-describedby="csv-upload-help">
+      <i class="fas fa-file-csv me-2" aria-hidden="true"></i>Upload CSV
+    </button>
+    <label for="csv-upload" class="sr-only">Upload roadwork projects CSV file</label>
+    <input #csvUploadInput id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
+    <button kendoButton class="btn btn-secondary" type="button" (click)="importOdotEvents()" [disabled]="importing" [attr.aria-busy]="importing" kendoTooltip title="Import from ODOT events JSON">
+      <i class="fas fa-download me-2" aria-hidden="true"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
+    </button>
+  </div>
+
+  <div class="roadwork-grid-shell" role="region" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
+<kendo-grid
+  [kendoGridBinding]="projects"
+  class="roadwork-grid roadwork-grid-dark"
+  aria-label="Roadwork projects table"
+  [pageable]="{ buttonCount: 5, info: true, type: 'numeric', pageSizes: [10, 20, 50], previousNext: true }"
+  [pageSize]="10"
+>
   <kendo-grid-column field="projectName" title="Project Name" [width]="200">
     <ng-template kendoGridCellTemplate let-dataItem>
       <strong>{{ dataItem.projectName }}</strong>
@@ -65,7 +92,7 @@
     </ng-template>
   </kendo-grid-column>
 </kendo-grid>
-</div>
+  </div>
 
 @if (!projects.length) {
 <div class="empty-state" role="status" aria-live="polite">
@@ -78,8 +105,8 @@
 <kendo-dialog title="Confirm Delete" [width]="420" (close)="closeDeleteDialog()">
   <p>Are you sure you want to delete <strong>{{ projectToDelete?.projectName }}</strong>? This action cannot be undone.</p>
   <kendo-dialog-actions>
-    <button kendoButton (click)="deleteConfirmed()" class="btn btn-primary">Yes, Delete</button>
-    <button kendoButton (click)="closeDeleteDialog()" class="btn btn-secondary">Cancel</button>
+    <button kendoButton type="button" (click)="deleteConfirmed()" class="btn btn-primary">Yes, Delete</button>
+    <button kendoButton type="button" (click)="closeDeleteDialog()" class="btn btn-secondary">Cancel</button>
   </kendo-dialog-actions>
 </kendo-dialog>
 }
