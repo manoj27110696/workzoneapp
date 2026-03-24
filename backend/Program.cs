@@ -65,11 +65,8 @@ if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
 
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.UseCors("Frontend");
 
