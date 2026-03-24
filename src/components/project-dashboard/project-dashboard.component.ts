@@ -147,4 +147,20 @@ export class ProjectDashboardComponent implements OnInit {
   getImpactClass(level: string): string {
     return level === 'High' ? 'badge-danger' : level === 'Medium' ? 'badge-warning' : 'badge-success';
   }
+
+  get activeProjectsCount(): number {
+    return this.projects.filter((project) => project.status === 'Active').length;
+  }
+
+  get highImpactProjectsCount(): number {
+    return this.projects.filter((project) => project.impactLevel === 'High').length;
+  }
+
+  get draftProjectsCount(): number {
+    return this.projects.filter((project) => project.status === 'Draft').length;
+  }
+
+  get completedProjectsCount(): number {
+    return this.projects.filter((project) => project.status === 'Completed').length;
+  }
 }

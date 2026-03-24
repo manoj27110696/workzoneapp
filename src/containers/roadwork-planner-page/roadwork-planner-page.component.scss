@@ -1,29 +1,67 @@
 .planner-shell {
+  --planner-bg: #0f172a;
+  --planner-nav-bg: linear-gradient(135deg, #1a3a6b 0%, #2b6cb0 100%);
+  --planner-nav-text: #ffffff;
+  --planner-tab-text: rgba(255, 255, 255, 0.82);
+  --planner-tab-hover-bg: rgba(255, 255, 255, 0.1);
+  --planner-tab-active-bg: rgba(255, 255, 255, 0.18);
+  --planner-tab-active-underline: #9fd0ff;
+  --planner-tab-strip-border: rgba(255, 255, 255, 0.2);
+  --planner-content-bg: #0b1327;
+  --planner-card-bg: #0f172a;
+  --planner-metric-bg: #111827;
+  --planner-card-border: #3d5070;
+  --planner-card-text: #f8fafc;
+  --planner-muted-text: #94a3b8;
+
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
+  background: var(--planner-bg);
+  color: var(--planner-card-text);
+}
+
+.planner-shell.light-theme {
+  --planner-bg: #eef3fb;
+  --planner-nav-bg: linear-gradient(135deg, #1a2f50 0%, #1e4480 100%);
+  --planner-nav-text: #f8fbff;
+  --planner-tab-text: rgba(248, 251, 255, 0.88);
+  --planner-tab-hover-bg: rgba(255, 255, 255, 0.14);
+  --planner-tab-active-bg: rgba(255, 255, 255, 0.22);
+  --planner-tab-active-underline: #7ec8ff;
+  --planner-tab-strip-border: rgba(255, 255, 255, 0.25);
+  --planner-content-bg: #edf3ff;
+  --planner-card-bg: #ffffff;
+  --planner-metric-bg: #f0f5ff;
+  --planner-card-border: #b6c9e8;
+  --planner-card-text: #1f2937;
+  --planner-muted-text: #4b5563;
 }
 
 .planner-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #1a3a6b 0%, #2b6cb0 100%);
+  background: var(--planner-nav-bg);
   padding: 0 20px;
-  height: 50px;
+  min-height: 64px;
   flex-shrink: 0;
+  gap: 16px;
 }
 
 .nav-brand {
-  color: white;
+  color: var(--planner-nav-text);
   font-weight: 700;
   font-size: 16px;
+  min-width: 220px;
 }
 
 .nav-actions {
   display: flex;
   align-items: center;
   gap: 14px;
+  margin-left: auto;
 }
 
 .api-status {
@@ -32,8 +70,8 @@
   gap: 8px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--planner-nav-text);
   font-size: 12px;
   font-weight: 600;
 
@@ -62,30 +100,89 @@
   }
 }
 
-.nav-tabs {
+.planner-tabs {
   display: flex;
-  gap: 4px;
+  gap: 8px;
+  justify-content: center;
+  flex: 1 1 auto;
+  align-self: stretch;
+  border-bottom: 1px solid var(--planner-tab-strip-border);
 
   button {
-    background: transparent;
+    background: none;
     border: none;
-    color: rgba(255, 255, 255, 0.75);
-    padding: 6px 16px;
+    border-bottom: 2px solid transparent;
+    color: var(--planner-tab-text);
+    padding: 8px 16px;
     font-size: 13px;
     cursor: pointer;
-    border-radius: 4px;
-    transition: background 0.15s, color 0.15s;
+    border-radius: 6px 6px 0 0;
+    transition: border-color 0.15s, color 0.15s;
+    height: 100%;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.15);
-      color: white;
+      color: var(--planner-nav-text);
+      background: var(--planner-tab-hover-bg);
+      border-bottom-color: rgba(255, 255, 255, 0.45);
     }
 
     &.active {
-      background: rgba(255, 255, 255, 0.2);
-      color: white;
+      color: var(--planner-nav-text);
       font-weight: 600;
+      background: var(--planner-tab-active-bg);
+      border-bottom-color: var(--planner-tab-active-underline);
     }
+  }
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.theme-toggle-icon {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13px;
+}
+
+.theme-toggle-track {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  transition: background 0.25s ease;
+  outline: none;
+
+  &:focus-visible {
+    box-shadow: 0 0 0 3px rgba(159, 208, 255, 0.6);
+  }
+}
+
+.planner-shell.light-theme .theme-toggle-track {
+  background: rgba(255, 255, 255, 0.35);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.theme-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border-radius: 50%;
+  transition: transform 0.25s ease, background 0.25s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+
+  &.is-light {
+    transform: translateX(18px);
+    background: #ffd166;
   }
 }
 
@@ -93,12 +190,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-left: 8px;
 }
 
 .nav-username {
   font-size: 13px;
-  color: rgba(255,255,255,0.85);
+  color: rgba(255,255,255,0.9);
   font-weight: 500;
 }
 
@@ -106,7 +202,7 @@
   background: rgba(255,255,255,0.12);
   border: 1px solid rgba(255,255,255,0.3);
   color: rgba(255,255,255,0.9);
-  padding: 4px 12px;
+  padding: 6px 12px;
   font-size: 12px;
   border-radius: 4px;
   cursor: pointer;
@@ -125,28 +221,36 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  height: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--planner-content-bg);
 }
 
 .planner-content > section {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
 }
 
 @media (max-width: 960px) {
   .planner-nav {
     height: auto;
     padding: 12px 16px;
-    align-items: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .nav-brand {
+    min-width: auto;
+  }
+
+  .planner-tabs {
+    order: 3;
+    width: 100%;
   }
 
   .nav-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .nav-user {
     margin-left: 0;
   }
 }
@@ -159,23 +263,29 @@
   .planner-nav {
     flex-direction: column;
     gap: 10px;
+    align-items: stretch;
   }
 
   .nav-actions,
-  .nav-tabs {
+  .planner-tabs {
     width: 100%;
   }
 
-  .nav-tabs {
+  .nav-actions {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .planner-tabs {
     flex-wrap: wrap;
 
     button {
-      flex: 1 1 100%;
+      flex: 1 1 calc(33.333% - 8px);
+      min-width: 110px;
     }
   }
 
   .nav-user {
-    width: 100%;
-    justify-content: space-between;
+    margin-left: auto;
   }
 }

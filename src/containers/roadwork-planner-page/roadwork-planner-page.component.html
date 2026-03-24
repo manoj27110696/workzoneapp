@@ -1,11 +1,37 @@
 <a class="skip-link" href="#planner-main">Skip to main content</a>
 
-<div class="planner-shell">
+<div class="planner-shell" [class.light-theme]="theme === 'light'">
   <nav class="planner-nav" aria-label="Primary">
     <div class="nav-brand" aria-label="Application name">
       <i class="fas fa-road me-2" aria-hidden="true"></i>Roadwork Impact Planner
     </div>
+
+    <div class="planner-tabs" aria-label="Planner views">
+      <button type="button"
+        [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
+        [attr.aria-current]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief' ? 'page' : null"
+        (click)="setView('dashboard')">
+        <i class="fas fa-table-list me-1" aria-hidden="true"></i>Projects
+      </button>
+      <button type="button" [class.active]="activeView === 'map'" [attr.aria-current]="activeView === 'map' ? 'page' : null" (click)="setView('map')">
+        <i class="fas fa-map-location-dot me-1" aria-hidden="true"></i>Map View
+      </button>
+      <button type="button" [class.active]="activeView === 'admin'" [attr.aria-current]="activeView === 'admin' ? 'page' : null" (click)="setView('admin')">
+        <i class="fas fa-gear me-1" aria-hidden="true"></i>Admin Dashboard
+      </button>
+    </div>
+
     <div class="nav-actions">
+      <label class="theme-toggle" [attr.aria-label]="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
+        <i class="fas fa-moon theme-toggle-icon" aria-hidden="true"></i>
+        <span class="theme-toggle-track" (click)="toggleTheme()" role="switch"
+          [attr.aria-checked]="theme === 'light'" tabindex="0"
+          (keydown.space)="toggleTheme()" (keydown.enter)="toggleTheme()">
+          <span class="theme-toggle-thumb" [class.is-light]="theme === 'light'"></span>
+        </span>
+        <i class="fas fa-sun theme-toggle-icon" aria-hidden="true"></i>
+      </label>
+
       <div class="api-status" [class.connected]="apiStatus === 'connected'"
         [class.unavailable]="apiStatus === 'unavailable'" role="status" aria-live="polite">
         <span class="api-status-dot"></span>
@@ -20,21 +46,7 @@
         }
       </div>
 
-      <div class="nav-tabs" aria-label="Planner views">
-        <button type="button"
-          [class.active]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief'"
-          [attr.aria-current]="activeView === 'dashboard' || activeView === 'form' || activeView === 'brief' ? 'page' : null"
-          (click)="setView('dashboard')">
-          <i class="fas fa-table-list me-1" aria-hidden="true"></i>Projects
-        </button>
-        <button type="button" [class.active]="activeView === 'map'" [attr.aria-current]="activeView === 'map' ? 'page' : null" (click)="setView('map')">
-          <i class="fas fa-map-location-dot me-1" aria-hidden="true"></i>Map View
-        </button>
-        <button type="button" [class.active]="activeView === 'admin'" [attr.aria-current]="activeView === 'admin' ? 'page' : null" (click)="setView('admin')">
-          <i class="fas fa-gear me-1" aria-hidden="true"></i>Admin
-        </button>
-      </div>
-      <div class="nav-user">
+      <div class="nav-user" aria-label="User session">
         <span class="nav-username" *ngIf="username">
           <i class="fas fa-circle-user me-1" aria-hidden="true"></i>{{ username }}
         </span>

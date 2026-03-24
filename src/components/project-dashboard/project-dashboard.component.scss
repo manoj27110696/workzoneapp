@@ -1,16 +1,48 @@
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .dashboard-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 2px solid #c5dce8;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--planner-card-border, #c5dce8);
+}
+
+.dashboard-shell-dark {
+  background: var(--planner-card-bg, #0f172a);
+  border: 1px solid var(--planner-card-border, #1f2937);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dashboard-header-dark {
+  border-bottom-color: var(--planner-card-border, #273449);
+  gap: 8px;
+}
+
+.dashboard-heading-block {
+  min-width: 240px;
 }
 
 .dashboard-title {
   color: #2b6cb0;
   font-weight: 700;
   margin: 0;
+}
+
+.dashboard-subtitle {
+  margin: 6px 0 0;
+  color: var(--planner-muted-text, #94a3b8);
+  font-size: 13px;
 }
 
 .dashboard-actions {
@@ -45,12 +77,59 @@
   margin-bottom: 12px;
 }
 
+.dashboard-metrics {
+  margin: 8px 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.grid-toolbar {
+  margin: 12px 0;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.metric-card {
+  background: var(--planner-metric-bg, #111827);
+  border: 1px solid var(--planner-card-border, #334155);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.metric-label {
+  margin: 0;
+  color: var(--planner-muted-text, #94a3b8);
+  font-size: 11px;
+}
+
+.metric-value {
+  margin: 2px 0 0;
+  color: var(--planner-card-text, #f8fafc);
+  font-size: 18px;
+  font-weight: 700;
+}
+
 .roadwork-grid {
   width: 100%;
+  min-width: 1100px;
+}
+
+:host ::ng-deep .roadwork-grid .k-grid-header .k-table-th,
+:host ::ng-deep .roadwork-grid .k-grid-header .k-header {
+  font-weight: 700;
+  font-size: 14px;
 }
 
 .roadwork-grid-shell {
-  overflow-x: auto;
+  overflow: auto;
+  background: var(--planner-card-bg, #ffffff);
+  border-radius: 8px;
+  border: 1px solid var(--planner-card-border, #dbe3ef);
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .impact-badge {
@@ -110,12 +189,16 @@
     gap: 12px;
   }
 
-  .dashboard-actions {
-    flex-wrap: wrap;
+  .grid-toolbar {
+    justify-content: stretch;
   }
 
-  .dashboard-actions > * {
+  .grid-toolbar > * {
     flex: 1 1 100%;
+  }
+
+  .dashboard-metrics {
+    grid-template-columns: 1fr;
   }
 
   .action-buttons {

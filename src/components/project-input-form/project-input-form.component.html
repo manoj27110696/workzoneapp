@@ -1,5 +1,11 @@
-<form [formGroup]="form" class="project-form" aria-labelledby="project-form-title" novalidate>
-  <h3 class="form-title" id="project-form-title">{{ project?.id ? 'Edit Project' : 'New Roadwork Project' }}</h3>
+<div class="form-page-layout">
+  <form [formGroup]="form" class="project-form" aria-labelledby="project-form-title" novalidate>
+    <div class="form-header">
+      <h3 class="form-title" id="project-form-title">{{ project?.id ? 'Edit Project' : 'New Roadwork Project' }}</h3>
+      <button kendoButton type="button" class="btn btn-secondary btn-back" (click)="onCancel()">
+        <i class="fas fa-arrow-left me-2" aria-hidden="true"></i>Back to Dashboard
+      </button>
+    </div>
 
   <div class="form-row">
     <label class="form-label required" for="projectName">Project Name</label>
@@ -70,12 +76,75 @@
     <kendo-dropdownlist id="status" formControlName="status" [data]="statuses" class="status-dropdown" aria-label="Status"></kendo-dropdownlist>
   </div>
 
-  <div class="form-actions">
-    <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
-      <i class="fa-regular fa-floppy-disk me-2" aria-hidden="true"></i>Save Project
-    </button>
-    <button kendoButton type="button" class="btn btn-secondary" (click)="onCancel()">
-      <i class="fas fa-xmark me-2" aria-hidden="true"></i>Cancel
-    </button>
-  </div>
-</form>
+    <div class="form-actions">
+      <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
+        <i class="fa-regular fa-floppy-disk me-2" aria-hidden="true"></i>Save Project
+      </button>
+      <button kendoButton type="button" class="btn btn-secondary" (click)="onCancel()">
+        <i class="fas fa-xmark me-2" aria-hidden="true"></i>Cancel
+      </button>
+    </div>
+  </form>
+
+  <aside class="map-preview-panel" aria-labelledby="map-preview-title">
+    <h4 class="map-preview-title" id="map-preview-title">Mini Map Preview</h4>
+    <p class="map-preview-caption">Updates from Latitude/Longitude fields as you type.</p>
+
+    @if (mapPreviewUrl) {
+    <iframe class="map-preview-frame" [src]="mapPreviewUrl" title="Location preview map" loading="lazy"
+      referrerpolicy="no-referrer-when-downgrade"></iframe>
+    }
+    @else {
+    <div class="map-preview-empty" role="status" aria-live="polite">
+      <i class="fas fa-map-location-dot" aria-hidden="true"></i>
+      <p>Enter valid latitude and longitude to see a map preview.</p>
+    </div>
+    }
+
+    @if (mapExternalUrl) {
+    <a class="map-preview-link" [href]="mapExternalUrl" target="_blank" rel="noopener noreferrer">
+      Open full map in OpenStreetMap
+    </a>
+    }
+
+    <section class="snapshot-card" aria-label="Live project snapshot">
+      <div class="snapshot-card-header">
+        <h5 class="snapshot-title">Project Snapshot</h5>
+        <span class="snapshot-impact-pill" [class]="snapshotImpactClass">{{ snapshotImpactLevel }}</span>
+      </div>
+      <p class="snapshot-name">{{ snapshotProjectName }}</p>
+      <dl class="snapshot-list">
+        <div class="snapshot-row">
+          <dt>Location</dt>
+          <dd>{{ snapshotLocation }}</dd>
+        </div>
+        <div class="snapshot-row">
+          <dt>Road Segment</dt>
+          <dd>{{ snapshotRoadSegment }}</dd>
+        </div>
+        <div class="snapshot-row">
+          <dt>Date Range</dt>
+          <dd>{{ snapshotDateRange }}</dd>
+        </div>
+        <div class="snapshot-row">
+          <dt>Status</dt>
+          <dd>{{ snapshotStatus }}</dd>
+        </div>
+        <div class="snapshot-row">
+          <dt>Est. Daily Traffic</dt>
+          <dd>{{ snapshotTraffic }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="map-guide" aria-label="Project entry guidance">
+      <h5 class="map-guide-title">Quick Entry Tips</h5>
+      <ul class="map-guide-list">
+        <li>Use a corridor-style name like <strong>I-70 Westbound Ramp Repair</strong>.</li>
+        <li>Set <strong>Impact Level</strong> to High for lane closures during peak hours.</li>
+        <li>Keep Start/End dates aligned with planned construction windows.</li>
+      </ul>
+    </section>
+  </aside>
+
+</div>

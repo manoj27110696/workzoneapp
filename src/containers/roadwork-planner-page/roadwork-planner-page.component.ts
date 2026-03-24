@@ -12,10 +12,13 @@ type ActiveView = 'dashboard' | 'form' | 'map' | 'brief' | 'admin';
   standalone: false,
 })
 export class RoadworkPlannerPageComponent implements OnInit {
+  private readonly themeStorageKey = 'roadwork-planner-theme';
+
   activeView: ActiveView = 'dashboard';
   selectedProject: RoadworkProject | null = null;
   allProjects: RoadworkProject[] = [];
   apiStatus: 'checking' | 'connected' | 'unavailable' = 'checking';
+  theme: 'dark' | 'light' = 'dark';
 
   username = '';
 
@@ -27,7 +30,18 @@ export class RoadworkPlannerPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.username = this.auth.getUsername();
+    this.theme = this.loadTheme();
     this.refreshProjects();
+  }
+
+  toggleTheme(): void {
+    this.theme = this.theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(this.themeStorageKey, this.theme);
+  }
+
+  private loadTheme(): 'dark' | 'light' {
+    const savedTheme = localStorage.getItem(this.themeStorageKey);
+    return savedTheme === 'light' ? 'light' : 'dark';
   }
 
   refreshProjects(): void {
