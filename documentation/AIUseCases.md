@@ -6,6 +6,7 @@ DOT planners need a tool to upload planned maintenance schedules and automatical
 
 **Goal of the Application**
 
+
 Create a planning tool that ingests project schedules, visualizes impacts on a map, and generates a one‑page stakeholder brief using heuristics and AI summarization.
 
 **Primary Users / Roles**
