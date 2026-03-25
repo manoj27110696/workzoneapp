@@ -7,10 +7,10 @@ const AUTH_KEY = 'rip_auth_user';
 export class AuthService {
   constructor(private router: Router) {}
 
-  login(username: string, password: string): boolean {
+  login(username: string, password: string, role?: string): boolean {
     // Simple credential check — replace with real auth when a backend exists
     if (username && password) {
-      localStorage.setItem(AUTH_KEY, JSON.stringify({ username }));
+      localStorage.setItem(AUTH_KEY, JSON.stringify({ username, role: role ?? '' }));
       return true;
     }
     return false;
@@ -28,5 +28,10 @@ export class AuthService {
   getUsername(): string {
     const raw = localStorage.getItem(AUTH_KEY);
     return raw ? JSON.parse(raw).username : '';
+  }
+
+  getRole(): string {
+    const raw = localStorage.getItem(AUTH_KEY);
+    return raw ? JSON.parse(raw).role ?? '' : '';
   }
 }

@@ -22,17 +22,46 @@
       </div>
       <div class="divider-line"></div>
       <h1 class="app-title" id="login-title">
-        <span class="title-accent">R</span>oadwork <span class="title-accent">I</span>mpact <span class="title-accent">P</span>lanner
+        <span class="title-accent">R</span>oadwork
+        <span class="title-impact-group">
+          <button type="button" class="info-tooltip-trigger info-tooltip-title" aria-label="About this application">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            <span class="info-tooltip" role="tooltip">
+              This system helps district planners analyze, document, and communicate the traffic
+              and community impact of active road construction projects across Ohio.
+            </span>
+          </button>
+          <span class="title-accent">I</span>
+        </span>mpact <span class="title-accent">P</span>lanner
       </h1>
       <p class="app-subtitle" id="login-subtitle">Welcome to the ODOT Roadwork Impact Planner application.</p>
-      <p class="app-description">
-        This system helps district planners analyze, document, and communicate the traffic
-        and community impact of active road construction projects across Ohio.
-      </p>
     </header>
 
     <!-- Login form -->
     <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate class="login-form" id="login-form" aria-describedby="login-subtitle">
+
+      <div class="role-section" role="radiogroup" aria-labelledby="role-heading" aria-describedby="role-error">
+        <p class="role-heading" id="role-heading">Select Your Role</p>
+        <div class="role-cards">
+          @for (role of roles; track role.value) {
+          <button
+            type="button"
+            class="role-card"
+            [class.active]="form.get('role')?.value === role.value"
+            role="radio"
+            [attr.aria-checked]="form.get('role')?.value === role.value"
+            [attr.aria-label]="role.label"
+            (click)="selectRole(role.value)">
+            <i [class]="role.iconClass" aria-hidden="true"></i>
+            <span class="role-name">{{ role.label }}</span>
+            <span class="role-desc">{{ role.description }}</span>
+          </button>
+          }
+        </div>
+        <div class="field-error" id="role-error" *ngIf="form.get('role')!.invalid && form.get('role')!.touched" aria-live="polite">
+          Please select a role before signing in.
+        </div>
+      </div>
 
       <div class="form-group">
         <label for="username">Username</label>
