@@ -39,15 +39,9 @@ export class LoginComponent {
     private router: Router
   ) {
     this.form = this.fb.group({
-      role: ['', Validators.required],
       username: ['', Validators.required],
       password: ['', Validators.required],
     });
-  }
-
-  selectRole(role: string): void {
-    this.form.get('role')?.setValue(role);
-    this.form.get('role')?.markAsTouched();
   }
 
   onSubmit(): void {
@@ -56,8 +50,8 @@ export class LoginComponent {
       this.form.markAllAsTouched();
       return;
     }
-    const { username, password, role } = this.form.value;
-    if (this.auth.login(username, password, role)) {
+    const { username, password } = this.form.value;
+    if (this.auth.login(username, password)) {
       this.router.navigate(['/planner']);
     } else {
       this.errorMessage = 'Invalid username or password.';

@@ -19,6 +19,7 @@ export class RoadworkPlannerPageComponent implements OnInit {
   allProjects: RoadworkProject[] = [];
   apiStatus: 'checking' | 'connected' | 'unavailable' = 'checking';
   theme: 'dark' | 'light' = 'dark';
+  userMenuOpen = false;
 
   username = '';
 

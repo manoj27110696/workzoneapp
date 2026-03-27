@@ -43,9 +43,7 @@
     </button>
     <label for="csv-upload" class="sr-only">Upload roadwork projects CSV file</label>
     <input #csvUploadInput id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
-    <button kendoButton class="btn btn-secondary" type="button" (click)="importOdotEvents()" [disabled]="importing" [attr.aria-busy]="importing" kendoTooltip title="Import from ODOT events JSON">
-      <i class="fas fa-download me-2" aria-hidden="true"></i>{{ importing ? 'Importing...' : 'Import ODOT Events' }}
-    </button>
+    
   </div>
 
   <div class="roadwork-grid-shell" role="region" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
@@ -87,6 +85,14 @@
         <button kendoButton class="btn-danger" type="button" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project" [attr.aria-label]="'Delete ' + dataItem.projectName">
           <i class="fas fa-trash-alt" aria-hidden="true"></i>
           <span class="sr-only">Delete {{ dataItem.projectName }}</span>
+        </button>
+        <button kendoButton class="btn-success" type="button" (click)="approveProject(dataItem)" kendoTooltip title="Approve Project" [attr.aria-label]="'Approve ' + dataItem.projectName">
+          <i class="fa-regular fa-circle-check fa-lg" aria-hidden="true"></i>
+          <span class="sr-only">Approve {{ dataItem.projectName }}</span>
+        </button>
+        <button kendoButton class="btn-danger" type="button" (click)="rejectProject(dataItem)" kendoTooltip title="Reject Project" [attr.aria-label]="'Reject ' + dataItem.projectName">
+          <i class="fa-regular fa-circle-xmark fa-lg" aria-hidden="true"></i>
+          <span class="sr-only">Reject {{ dataItem.projectName }}</span>
         </button>
       </div>
     </ng-template>

@@ -46,13 +46,15 @@
         }
       </div>
 
-      <div class="nav-user" aria-label="User session">
-        <span class="nav-username" *ngIf="username">
-          <i class="fas fa-circle-user me-1" aria-hidden="true"></i>{{ username }}
+      <div class="nav-user" aria-label="User session" [class.open]="userMenuOpen" (focusout)="userMenuOpen = false">
+        <span class="nav-username" *ngIf="username" tabindex="0" (click)="userMenuOpen = !userMenuOpen" (keydown.enter)="userMenuOpen = !userMenuOpen" (keydown.space)="userMenuOpen = !userMenuOpen" aria-haspopup="true" [attr.aria-expanded]="userMenuOpen">
+          <i class="fas fa-circle-user fa-lg me-1" aria-hidden="true"></i>{{ username }}
         </span>
-        <button type="button" class="btn-logout" (click)="logout()">
-          <i class="fas fa-right-from-bracket me-1" aria-hidden="true"></i>Sign Out
-        </button>
+        <div class="user-dropdown" *ngIf="userMenuOpen">
+          <button type="button" class="btn-logout" (click)="logout()">
+            <i class="fas fa-right-from-bracket me-1" aria-hidden="true"></i>Sign Out
+          </button>
+        </div>
       </div>
     </div>
   </nav>

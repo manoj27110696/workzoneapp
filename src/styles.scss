@@ -118,6 +118,20 @@ app-roadwork-planner-page {
   }
 }
 
+.btn-success {
+  background: transparent;
+  border: 1px solid green;
+  color: green;
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+
+  &:hover {
+    background-color: green;
+    color: #fff;
+  }
+}
+
 /* ─── Badge helpers ──────────────────────────────────────────────── */
 
 .badge-danger  { background-color: #dc3545; color: #fff; }
