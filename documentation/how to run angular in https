@@ -1,0 +1,21 @@
+How to Enable HTTPS for Angular (ng serve)
+Generate a Self-Signed Certificate (if you don’t have one):
+
+This will create localhost.pem (certificate) and localhost-key.pem (key) in your directory.
+If you don’t have mkcert, you can install it from https://github.com/FiloSottile/mkcert
+
+Move the certificate and key files to a safe location in your project (e.g., cert/).
+
+Update your Angular serve command:
+In your package.json scripts or when running ng serve, use:
+
+Or add this to your angular.json under the serve options:
+
+Start your Angular app:
+
+Now your app will be available at https://localhost:4200/
+
+Summary
+You’ll access your Angular app at https://localhost:4200/
+Your API calls will go to https://localhost:5001/api
+Both frontend and backend will use HTTPS, matching production and avoiding browser warnings.
