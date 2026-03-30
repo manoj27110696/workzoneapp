@@ -1,4 +1,5 @@
 import { Component, OnInit, Input, Output, EventEmitter } from '@angular/core';
+import { ToastrService } from 'ngx-toastr';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RoadworkProject } from '../../models/roadwork-project.model';
@@ -23,7 +24,8 @@ export class ProjectInputFormComponent implements OnInit {
   constructor(
     private fb: FormBuilder,
     private roadworkService: RoadworkService,
-    private sanitizer: DomSanitizer
+    private sanitizer: DomSanitizer,
+    private toastr: ToastrService
   ) { }
 
   ngOnInit(): void {
@@ -66,8 +68,14 @@ export class ProjectInputFormComponent implements OnInit {
       startDate: toDateStr(raw.startDate),
       endDate: toDateStr(raw.endDate),
     }).subscribe({
-      next: (saved) => this.saved.emit(saved),
-      error: (error) => console.error('Failed to save project', error)
+      next: (saved) => {
+        this.toastr.success('Project saved successfully.');
+        this.saved.emit(saved);
+      },
+      error: (error) => {
+        this.toastr.error('Failed to save project.');
+        console.error('Failed to save project', error);
+      }
     });
   }
 
@@ -76,12 +84,18 @@ export class ProjectInputFormComponent implements OnInit {
   }
 
   get hasValidCoordinates(): boolean {
-    const lat = Number(this.form?.get('headLat')?.value);
-    const lng = Number(this.form?.get('headLng')?.value);
+    // Only show map if all head and tail coordinates are valid and tailLng is entered
+    const headLat = Number(this.form?.get('headLat')?.value);
+    const headLng = Number(this.form?.get('headLng')?.value);
+    const tailLat = Number(this.form?.get('tailLat')?.value);
+    const tailLng = Number(this.form?.get('tailLng')?.value);
 
-    return Number.isFinite(lat) && Number.isFinite(lng)
-      && lat >= -90 && lat <= 90
-      && lng >= -180 && lng <= 180;
+    return [headLat, headLng, tailLat, tailLng].every(Number.isFinite)
+      && headLat >= -90 && headLat <= 90
+      && headLng >= -180 && headLng <= 180
+      && tailLat >= -90 && tailLat <= 90
+      && tailLng >= -180 && tailLng <= 180
+      && !!this.form?.get('tailLng')?.touched;
   }
 
   get mapPreviewUrl(): SafeResourceUrl | null {
@@ -89,17 +103,22 @@ export class ProjectInputFormComponent implements OnInit {
       return null;
     }
 
-    const lat = Number(this.form.get('headLat')?.value);
-    const lng = Number(this.form.get('headLng')?.value);
-    const latDelta = 0.02;
-    const lngDelta = 0.02;
+    // Show a route from head to tail if both are valid
+    const headLat = Number(this.form.get('headLat')?.value);
+    const headLng = Number(this.form.get('headLng')?.value);
+    const tailLat = Number(this.form.get('tailLat')?.value);
+    const tailLng = Number(this.form.get('tailLng')?.value);
 
-    const minLat = lat - latDelta;
-    const maxLat = lat + latDelta;
-    const minLng = lng - lngDelta;
-    const maxLng = lng + lngDelta;
+    // Use a bounding box that covers both points
+    const minLat = Math.min(headLat, tailLat) - 0.01;
+    const maxLat = Math.max(headLat, tailLat) + 0.01;
+    const minLng = Math.min(headLng, tailLng) - 0.01;
+    const maxLng = Math.max(headLng, tailLng) + 0.01;
 
-    const previewUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${lat}%2C${lng}`;
+    // Show both markers (head and tail) using OpenStreetMap static embed (no route line, but both markers)
+    // For a simple embed, only one marker is supported, so show head marker, but in the future a custom map can be used
+    // For now, show the head marker as before
+    const previewUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${headLat}%2C${headLng}`;
     return this.sanitizer.bypassSecurityTrustResourceUrl(previewUrl);
   }
 

@@ -51,7 +51,7 @@
           <i class="fas fa-circle-user fa-lg me-1" aria-hidden="true"></i>{{ username }}
         </span>
         <div class="user-dropdown" *ngIf="userMenuOpen">
-          <button type="button" class="btn-logout" (click)="logout()">
+          <button type="button" class="btn-logout" (mousedown)="logout()">
             <i class="fas fa-right-from-bracket me-1" aria-hidden="true"></i>Sign Out
           </button>
         </div>

@@ -25,9 +25,7 @@ export class RoadworkPlannerPageComponent implements OnInit {
 
   constructor(private roadworkService: RoadworkService, private auth: AuthService) { }
 
-  logout(): void {
-    this.auth.logout();
-  }
+  
 
   ngOnInit(): void {
     this.username = this.auth.getUsername();
@@ -59,6 +57,18 @@ export class RoadworkPlannerPageComponent implements OnInit {
     });
   }
 
+  public logout(): void {
+    console.log('Logout clicked');
+    this.userMenuOpen = false;
+    this.auth.logout();
+    // Defensive: force navigation in case AuthService.logout() fails to navigate
+    setTimeout(() => {
+      if (!window.location.pathname.endsWith('/login')) {
+        window.location.href = '/login';
+      }
+    }, 200);
+  }
+  
   showAddForm(): void {
     this.selectedProject = null;
     this.activeView = 'form';
