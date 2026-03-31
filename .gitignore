@@ -49,6 +49,8 @@ pnpm-debug.log*
 *.cache
 *.dbmdl
 TestResults/
+backend/bin/Debug/
+backend/obj/Debug/
 
 # Operating system files
 .DS_Store
