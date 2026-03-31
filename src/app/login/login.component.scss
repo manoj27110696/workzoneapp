@@ -46,7 +46,7 @@ $error-red:        #c0392b;
 .login-card {
   background: $bg-card;
   border-radius: 10px;
-  box-shadow: 0 6px 32px rgba(0, 80, 40, 0.13), 0 2px 8px rgba(0,0,0,0.06);
+  box-shadow: 0px 3px 6px 1px #a0a0a0 !important;
   width: 100%;
   max-width: 480px;
   overflow: hidden;
@@ -54,7 +54,6 @@ $error-red:        #c0392b;
 
 // ── Brand header ─────────────────────────────────────────────────
 .brand-header {
-  background: linear-gradient(135deg, #f9fafb 0%, #f1f7f4 100%);
   border-bottom: 3px solid $odot-green;
   padding: 28px 36px 22px;
   text-align: center;
@@ -66,6 +65,8 @@ $error-red:        #c0392b;
   justify-content: center;
   gap: 14px;
   margin-bottom: 16px;
+  font-size: 42px;
+  
 }
 
 .odot-logo-circle {
@@ -75,7 +76,7 @@ $error-red:        #c0392b;
 
 .odot-logo-img {
   display: block;
-  width: 280px;
+  width: -webkit-fill-available;
   max-width: 100%;
   height: auto;
 }
