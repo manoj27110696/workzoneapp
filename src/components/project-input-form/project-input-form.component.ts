@@ -18,7 +18,7 @@ export class ProjectInputFormComponent implements OnInit {
 
   form!: FormGroup;
 
-  impactLevels = ['Low', 'Medium', 'High'];
+  //impactLevels = ['Low', 'Medium', 'High'];
   statuses = ['Draft', 'Active', 'Completed'];
 
   constructor(
@@ -47,7 +47,7 @@ export class ProjectInputFormComponent implements OnInit {
       tailLng: [tailLng, [Validators.required, Validators.min(-180), Validators.max(180)]],
       startDate: [toDate(this.project?.startDate), Validators.required],
       endDate: [toDate(this.project?.endDate), Validators.required],
-      impactLevel: [this.project?.impactLevel ?? 'Medium', Validators.required],
+      //impactLevel: [this.project?.impactLevel ?? 'Medium', Validators.required],
       status: [this.project?.status ?? 'Draft', Validators.required],
     });
   }
@@ -147,10 +147,10 @@ export class ProjectInputFormComponent implements OnInit {
     return (typeof segment === 'string' && segment.trim()) ? segment.trim() : 'Not set';
   }
 
-  get snapshotImpactLevel(): string {
-    const level = this.form?.get('impactLevel')?.value;
-    return (typeof level === 'string' && level.trim()) ? level.trim() : 'Medium';
-  }
+  // get snapshotImpactLevel(): string {
+  //   const level = this.form?.get('impactLevel')?.value;
+  //   return (typeof level === 'string' && level.trim()) ? level.trim() : 'Medium';
+  // }
 
   get snapshotStatus(): string {
     const status = this.form?.get('status')?.value;
@@ -188,18 +188,18 @@ export class ProjectInputFormComponent implements OnInit {
     return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
   }
 
-  get snapshotImpactClass(): string {
-    const impact = this.snapshotImpactLevel.toLowerCase();
-    if (impact === 'high') {
-      return 'snapshot-impact-high';
-    }
+  // get snapshotImpactClass(): string {
+  //   const impact = this.snapshotImpactLevel.toLowerCase();
+  //   if (impact === 'high') {
+  //     return 'snapshot-impact-high';
+  //   }
 
-    if (impact === 'low') {
-      return 'snapshot-impact-low';
-    }
+  //   if (impact === 'low') {
+  //     return 'snapshot-impact-low';
+  //   }
 
-    return 'snapshot-impact-medium';
-  }
+  //   return 'snapshot-impact-medium';
+  // }
 
   private formatSnapshotDate(value: unknown): string {
     if (!value) {

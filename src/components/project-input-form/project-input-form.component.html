@@ -72,7 +72,7 @@
     </div>
   </div>
 
-  <div class="form-row">
+  <!-- <div class="form-row">
     <label class="form-label required" for="impactLevel">Impact Level</label>
     <kendo-dropdownlist id="impactLevel" formControlName="impactLevel" [data]="impactLevels" aria-label="Impact Level"></kendo-dropdownlist>
   </div>
@@ -80,7 +80,7 @@
   <div class="form-row">
     <label class="form-label required" for="status">Status</label>
     <kendo-dropdownlist id="status" formControlName="status" [data]="statuses" class="status-dropdown" aria-label="Status"></kendo-dropdownlist>
-  </div>
+  </div> -->
 
     <div class="form-actions">
       <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
@@ -116,7 +116,7 @@
     <section class="snapshot-card" aria-label="Live project snapshot">
       <div class="snapshot-card-header">
         <h5 class="snapshot-title">Project Snapshot</h5>
-        <span class="snapshot-impact-pill" [class]="snapshotImpactClass">{{ snapshotImpactLevel }}</span>
+        <!-- <span class="snapshot-impact-pill" [class]="snapshotImpactClass">{{ snapshotImpactLevel }}</span> -->
       </div>
       <p class="snapshot-name">{{ snapshotProjectName }}</p>
       <dl class="snapshot-list">
