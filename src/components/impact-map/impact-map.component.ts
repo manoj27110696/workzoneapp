@@ -553,19 +553,23 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
 
   private showWorkZone(properties: Partial<RoadworkProject>): void {
     this.clearDetour();
-    const routePath = this.getRoutePath(properties as RoadworkProject);
-    if (routePath.length < 2) {
-      return;
+    // Only show the selected project as the displayed project, so the orange dotted line appears
+    if (properties) {
+      this.displayedProjects = [properties as RoadworkProject];
+      this.displayedProjectsCount = 1;
+      this.updateData();
     }
-
-    const routeBounds = atlas.data.BoundingBox.fromData([
-      new atlas.data.Feature(new atlas.data.LineString(routePath))
-    ]);
-
-    this.map.setCamera({
-      bounds: routeBounds,
-      padding: 120
-    });
+    // Optionally, zoom to the route
+    const routePath = this.getRoutePath(properties as RoadworkProject);
+    if (routePath.length >= 2) {
+      const routeBounds = atlas.data.BoundingBox.fromData([
+        new atlas.data.Feature(new atlas.data.LineString(routePath))
+      ]);
+      this.map.setCamera({
+        bounds: routeBounds,
+        padding: 120
+      });
+    }
   }
 
   private requestDetourForProject(properties: Partial<RoadworkProject>): void {
