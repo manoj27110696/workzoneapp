@@ -91,10 +91,10 @@ export class ProjectDashboardComponent implements OnInit {
 
   generateBriefFor(project: RoadworkProject): void {
     const brief = this.aiService.generateBrief(project);
-    project.congestionWindows = brief.congestionWindows;
-    project.detourSuggestions = brief.detourSuggestions;
-    project.impactSummary = brief.impactSummary;
-    project.publicNotice = brief.publicNotice;
+    // project.congestionWindows = brief.congestionWindows;
+    // project.detourSuggestions = brief.detourSuggestions;
+    // project.impactSummary = brief.impactSummary;
+    // project.publicNotice = brief.publicNotice;
 
     this.roadworkService.save(project).subscribe({
       next: (savedProject) => {

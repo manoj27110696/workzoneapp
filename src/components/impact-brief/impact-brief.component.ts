@@ -27,8 +27,10 @@ export class ImpactBriefComponent {
   regenerate(): void {
     this.generating = true;
     setTimeout(() => {
-      this.brief = this.aiService.generateBrief(this.project!);
-      this.generating = false;
+      this.aiService.generateBrief(this.project!).subscribe((brief) => {
+        this.brief = brief;
+        this.generating = false;
+      });
     }, 600);
   }
 

@@ -11,7 +11,7 @@
   <div class="map-keyboard-list" aria-labelledby="map-project-list-title">
     <h3 id="map-project-list-title">Keyboard project list</h3>
     <div class="map-project-buttons">
-      @for (project of displayedProjects; track project.id ?? project.projectName + project.roadSegment) {
+      @for (project of displayedProjects; track trackByProject(project)) {
       <button type="button" class="map-project-button" (click)="focusProjectFromList(project)">
         {{ project.projectName }}
       </button>
