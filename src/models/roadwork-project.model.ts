@@ -16,9 +16,9 @@ export interface RoadworkProject {
   roadSegment: string;
   startDate: string;
   endDate: string;
-  impactLevel: 'Low' | 'Medium' | 'High';
+  impactLevel?: 'Low' | 'Medium' | 'High';
   estimatedDailyTraffic?: number;
-  status: 'Draft' | 'Active' | 'Completed';
+  status?: 'Draft' | 'Active' | 'Completed';
   createdAt?: string;
   routePath?: [number, number][];
   // AI-generated fields

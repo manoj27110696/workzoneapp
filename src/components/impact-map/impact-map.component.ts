@@ -6,7 +6,7 @@ import { RoadworkProject } from '../../models/roadwork-project.model';
 import { DetourRequest, DetourResponse, DetourRoute } from '../../models/detour.model';
 import { DetourService } from '../../services/detour.service';
 import * as atlas from 'azure-maps-control';
-import { environment } from 'src/enviroments/enviroment';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-impact-map',

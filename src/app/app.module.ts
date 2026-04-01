@@ -9,6 +9,7 @@ import { ToastrModule } from 'ngx-toastr';
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { LoginComponent } from './login/login.component';
+import { httpErrorInterceptorProvider } from './interceptors/http-error.interceptor';
 
 @NgModule({
   declarations: [AppComponent, LoginComponent],
@@ -25,6 +26,7 @@ import { LoginComponent } from './login/login.component';
       timeOut: 3500,
     }),
   ],
+  providers: [httpErrorInterceptorProvider],
   bootstrap: [AppComponent],
 })
 export class AppModule {}

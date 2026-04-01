@@ -51,10 +51,14 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<RoadworkPlanner.Api.GlobalExceptionHandler>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton(azureMapsOptions);
 builder.Services.AddHttpClient<AzureMapsRoutingService>();
+
+builder.Services.AddHealthChecks()
+    .AddCheck<RoadworkPlanner.Api.SqliteHealthCheck>("database", tags: ["ready"]);
 
 var app = builder.Build();
 
@@ -69,6 +73,16 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.UseCors("Frontend");
+
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    ResponseWriter = WriteHealthCheckResponse
+});
+app.MapHealthChecks("/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = WriteHealthCheckResponse
+});
 
 using (var scope = app.Services.CreateScope())
 {
@@ -109,6 +123,11 @@ projectGroup.MapGet("/{id}", async Task<IResult>
 projectGroup.MapPost("/", async Task<IResult>
     (UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, CancellationToken cancellationToken) =>
     {
+        var validationErrors = RoadworkProjectValidator.Validate(request);
+        if (validationErrors.Count > 0)
+            return TypedResults.ValidationProblem(
+                validationErrors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()));
+
         var created = await repository.CreateAsync(request, cancellationToken);
         return TypedResults.Created($"/api/projects/{created.Id}", created);
     })
@@ -118,6 +137,11 @@ projectGroup.MapPost("/", async Task<IResult>
 projectGroup.MapPut("/{id}", async Task<IResult>
     (string id, UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, CancellationToken cancellationToken) =>
     {
+        var validationErrors = RoadworkProjectValidator.Validate(request);
+        if (validationErrors.Count > 0)
+            return TypedResults.ValidationProblem(
+                validationErrors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()));
+
         var updated = await repository.UpdateAsync(id, request, cancellationToken);
         return updated is null ? TypedResults.NotFound() : TypedResults.Ok(updated);
     })
@@ -270,3 +294,23 @@ static async Task<IResult> HandleGenerateDetour(
 }
 
 app.Run();
+
+static async Task WriteHealthCheckResponse(HttpContext context, Microsoft.Extensions.Diagnostics.HealthChecks.HealthReport report)
+{
+    context.Response.ContentType = "application/json";
+    var result = new
+    {
+        status = report.Status.ToString(),
+        totalDuration = report.TotalDuration.TotalMilliseconds + "ms",
+        checks = report.Entries.Select(e => new
+        {
+            name = e.Key,
+            status = e.Value.Status.ToString(),
+            duration = e.Value.Duration.TotalMilliseconds + "ms",
+            description = e.Value.Description,
+            data = e.Value.Data?.Count > 0 ? e.Value.Data : null,
+            exception = e.Value.Exception?.Message
+        })
+    };
+    await context.Response.WriteAsJsonAsync(result);
+}
