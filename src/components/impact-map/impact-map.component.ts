@@ -1,10 +1,12 @@
+
 import { Component, Input, OnChanges, AfterViewInit, ElementRef, ViewChild, SimpleChanges } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { finalize } from 'rxjs/operators';
 import { RoadworkProject } from '../../models/roadwork-project.model';
 import { DetourRequest, DetourResponse, DetourRoute } from '../../models/detour.model';
 import { DetourService } from '../../services/detour.service';
 import * as atlas from 'azure-maps-control';
-import { environment } from 'src/enviroments/enviroment';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-impact-map',
@@ -42,10 +44,23 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     ]
   };
 
-  constructor(private readonly detourService: DetourService) { }
+  constructor(
+    private readonly detourService: DetourService,
+    private readonly http: HttpClient
+  ) { }
 
   ngAfterViewInit(): void {
-    this.initMap();
+    // Load detour polyline from assets and assign to the first project for demo
+    this.http.get<any>('assets/sample-detour.json').subscribe(detourJson => {
+      if (this.projects && this.projects.length > 0 && detourJson?.detours?.start_routes?.[0]?.polyline) {
+        // Assign the detour polyline to the first project for demonstration
+        this.projects[0].routePath = detourJson.detours.start_routes[0].polyline;
+      }
+      this.initMap();
+    }, err => {
+      // Fallback: just init map if detour JSON fails to load
+      this.initMap();
+    });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -54,6 +69,10 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     }
   }
 
+  trackByProject(project: RoadworkProject): string {
+    return project.id ? String(project.id) : `${project.projectName || ''}-${project.roadSegment || ''}`;
+  }
+  
   private initMap(): void {
     this.map = new atlas.Map(this.mapContainer.nativeElement, {
       authOptions: {
@@ -212,6 +231,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     this.displayedProjects = projectsToRender;
     this.displayedProjectsCount = projectsToRender.length;
 
+
     projectsToRender.forEach(project => {
       pointFeatures.push(new atlas.data.Feature(new atlas.data.Point([project.lng, project.lat]), {
         ...project,
@@ -225,6 +245,9 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           ...project,
           featureType: 'route'
         }));
+        // Normalize routePath to [number, number][] for marker compatibility
+        const normalizedRoutePath: [number, number][] = routePath.map((pt: any) => [Number(pt[0]), Number(pt[1])]);
+        this.addWorkZoneMarkers(normalizedRoutePath);
       }
     });
 
@@ -553,19 +576,23 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
 
   private showWorkZone(properties: Partial<RoadworkProject>): void {
     this.clearDetour();
-    const routePath = this.getRoutePath(properties as RoadworkProject);
-    if (routePath.length < 2) {
-      return;
+    // Only show the selected project as the displayed project, so the orange dotted line appears
+    if (properties) {
+      this.displayedProjects = [properties as RoadworkProject];
+      this.displayedProjectsCount = 1;
+      this.updateData();
     }
-
-    const routeBounds = atlas.data.BoundingBox.fromData([
-      new atlas.data.Feature(new atlas.data.LineString(routePath))
-    ]);
-
-    this.map.setCamera({
-      bounds: routeBounds,
-      padding: 120
-    });
+    // Optionally, zoom to the route
+    const routePath = this.getRoutePath(properties as RoadworkProject);
+    if (routePath.length >= 2) {
+      const routeBounds = atlas.data.BoundingBox.fromData([
+        new atlas.data.Feature(new atlas.data.LineString(routePath))
+      ]);
+      this.map.setCamera({
+        bounds: routeBounds,
+        padding: 120
+      });
+    }
   }
 
   private requestDetourForProject(properties: Partial<RoadworkProject>): void {
@@ -669,4 +696,37 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       this.detourSource.clear();
     }
   }
+
+   private workZoneMarkers: atlas.HtmlMarker[] = [];
+    /**
+     * Adds Font Awesome road-barrier icon markers at the start and end of the work zone routePath.
+     */
+    private addWorkZoneMarkers(routePath: [number, number][]) {
+      if (!routePath || routePath.length < 2 || !this.map) return;
+
+      // Remove previous markers
+      if (this.workZoneMarkers.length) {
+        this.workZoneMarkers.forEach(marker => this.map.markers.remove(marker));
+        this.workZoneMarkers = [];
+      }
+
+      // Start marker
+      const startMarker = new atlas.HtmlMarker({
+        position: routePath[0],
+        htmlContent: '<i class="fa-solid fa-road-barrier" style="font-size:28px;color:#ef3b2d;"></i>',
+        anchor: 'center'
+      });
+      this.map.markers.add(startMarker);
+      this.workZoneMarkers.push(startMarker);
+
+      // End marker
+      const endMarker = new atlas.HtmlMarker({
+        position: routePath[routePath.length - 1],
+        htmlContent: '<i class="fa-solid fa-road-barrier" style="font-size:28px;color:#ef3b2d;"></i>',
+        anchor: 'center'
+      });
+      this.map.markers.add(endMarker);
+      this.workZoneMarkers.push(endMarker);
+    }
+  // Used for safer tracking in @for loops
 }

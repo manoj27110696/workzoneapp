@@ -11,6 +11,28 @@
 <div class="alert alert-danger" role="alert" aria-live="assertive">{{ csvError }}</div>
 }
 
+@if (csvValidationErrors.length > 0) {
+<div class="alert alert-danger csv-errors-panel" role="alert" aria-live="assertive">
+  <strong><i class="fas fa-exclamation-triangle me-2"></i>CSV Validation Errors</strong>
+  <ul class="csv-error-list">
+    @for (err of csvValidationErrors; track err.row + err.message) {
+      <li><strong>Row {{ err.row }} ({{ err.field }}):</strong> {{ err.message }}</li>
+    }
+  </ul>
+</div>
+}
+
+@if (csvDuplicates.length > 0) {
+<div class="alert alert-warning csv-errors-panel" role="alert" aria-live="polite">
+  <strong><i class="fas fa-copy me-2"></i>Duplicate Projects Detected</strong>
+  <ul class="csv-error-list">
+    @for (dup of csvDuplicates; track dup.row + dup.projectName) {
+      <li><strong>Row {{ dup.row }} — "{{ dup.projectName }}":</strong> {{ dup.reason }}</li>
+    }
+  </ul>
+</div>
+}
+
   <div class="dashboard-metrics" aria-label="Project summary">
     <article class="metric-card">
       <p class="metric-label">Total Projects</p>
@@ -38,6 +60,9 @@
     <button kendoButton class="btn btn-primary" type="button" (click)="addProject.emit()">
       <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
     </button>
+    <button kendoButton type="button" class="btn btn-outline-secondary" (click)="downloadTemplate()" kendoTooltip title="Download a blank CSV template with the correct column headers">
+      <i class="fas fa-download me-2" aria-hidden="true"></i>Download Template
+    </button>
     <button kendoButton type="button" class="btn btn-secondary upload-btn" (click)="openCsvPicker()" kendoTooltip title="Upload CSV schedule" aria-describedby="csv-upload-help">
       <i class="fas fa-file-csv me-2" aria-hidden="true"></i>Upload CSV
     </button>
@@ -47,6 +72,14 @@
   </div>
 
   <div class="roadwork-grid-shell" role="region" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
+
+@if (isLoading) {
+<div class="loading-overlay" role="status" aria-live="polite">
+  <i class="fas fa-spinner fa-spin fa-2x" aria-hidden="true"></i>
+  <p>Loading projects...</p>
+</div>
+}
+
 <kendo-grid
   [kendoGridBinding]="projects"
   class="roadwork-grid roadwork-grid-dark"

@@ -38,12 +38,12 @@
   <div class="form-two-col">
     <div class="form-row">
       <label class="form-label required" for="headLat">Head Location Latitude</label>
-      <kendo-numerictextbox id="headLat" formControlName="headLat" [decimals]="6" [spinners]="false"
+      <kendo-numerictextbox id="headLat" formControlName="headLat" [decimals]="6" [format]="'n6'" [spinners]="false"
         placeholder="e.g. 40.7128" aria-label="Head Location Latitude" [attr.aria-invalid]="form.get('headLat')?.invalid && form.get('headLat')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
     <div class="form-row">
       <label class="form-label required" for="headLng">Head Location Longitude</label>
-      <kendo-numerictextbox id="headLng" formControlName="headLng" [decimals]="6" [spinners]="false"
+      <kendo-numerictextbox id="headLng" formControlName="headLng" [decimals]="6" [format]="'n6'" [spinners]="false"
         placeholder="e.g. -74.0060" aria-label="Head Location Longitude" [attr.aria-invalid]="form.get('headLng')?.invalid && form.get('headLng')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
   </div>
@@ -51,12 +51,12 @@
   <div class="form-two-col">
     <div class="form-row">
       <label class="form-label required" for="tailLat">Tail Location Latitude</label>
-      <kendo-numerictextbox id="tailLat" formControlName="tailLat" [decimals]="6" [spinners]="false"
+      <kendo-numerictextbox id="tailLat" formControlName="tailLat" [decimals]="6" [format]="'n6'" [spinners]="false"
         placeholder="e.g. 40.7062" aria-label="Tail Location Latitude" [attr.aria-invalid]="form.get('tailLat')?.invalid && form.get('tailLat')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
     <div class="form-row">
       <label class="form-label required" for="tailLng">Tail Location Longitude</label>
-      <kendo-numerictextbox id="tailLng" formControlName="tailLng" [decimals]="6" [spinners]="false"
+      <kendo-numerictextbox id="tailLng" formControlName="tailLng" [decimals]="6" [format]="'n6'" [spinners]="false"
         placeholder="e.g. -74.0010" aria-label="Tail Location Longitude" [attr.aria-invalid]="form.get('tailLng')?.invalid && form.get('tailLng')?.touched ? 'true' : 'false'"></kendo-numerictextbox>
     </div>
   </div>
@@ -83,10 +83,14 @@
   </div> -->
 
     <div class="form-actions">
-      <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid" (click)="onSave()">
-        <i class="fa-regular fa-floppy-disk me-2" aria-hidden="true"></i>Save Project
+      <button kendoButton type="button" class="btn btn-primary" [disabled]="form.invalid || isSaving" (click)="onSave()">
+        @if (isSaving) {
+          <i class="fas fa-spinner fa-spin me-2" aria-hidden="true"></i>Saving...
+        } @else {
+          <i class="fa-regular fa-floppy-disk me-2" aria-hidden="true"></i>Save Project
+        }
       </button>
-      <button kendoButton type="button" class="btn btn-secondary" (click)="onCancel()">
+      <button kendoButton type="button" class="btn btn-secondary" [disabled]="isSaving" (click)="onCancel()">
         <i class="fas fa-xmark me-2" aria-hidden="true"></i>Cancel
       </button>
     </div>
@@ -94,23 +98,34 @@
 
   <aside class="map-preview-panel" aria-labelledby="map-preview-title">
     <h4 class="map-preview-title" id="map-preview-title">Mini Map Preview</h4>
-    <p class="map-preview-caption">Updates from Latitude/Longitude fields as you type.</p>
+    <p class="map-preview-caption">Drag the markers to adjust coordinates, or type in the fields.</p>
 
-    @if (mapPreviewUrl) {
-    <iframe class="map-preview-frame" [src]="mapPreviewUrl" title="Location preview map" loading="lazy"
-      referrerpolicy="no-referrer-when-downgrade"></iframe>
-    }
-    @else {
+    <div class="map-preview-azure" [class.map-hidden]="!hasValidCoordinates" [class.map-fullscreen]="isMapFullscreen">
+      <div class="map-toolbar">
+        @if (isMapFullscreen) {
+          <button type="button" class="map-btn map-btn-close" (click)="closeFullscreen()" title="Exit fullscreen (Esc)">
+            <i class="fas fa-compress" aria-hidden="true"></i> Exit Fullscreen
+          </button>
+        } @else {
+          <button type="button" class="map-btn map-btn-expand" (click)="toggleFullscreen()" title="View fullscreen">
+            <i class="fas fa-expand" aria-hidden="true"></i> Fullscreen
+          </button>
+        }
+      </div>
+      <div #miniMapContainer class="mini-map-container"></div>
+      <div class="map-legend">
+        <span class="legend-item"><i class="fas fa-map-pin" style="color: #22c55e;"></i> Head</span>
+        <span class="legend-item"><i class="fas fa-map-pin" style="color: #ef4444;"></i> Tail</span>
+        <span class="legend-item"><i class="fas fa-minus" style="color: #dc2626;"></i> Blocked Road Segment</span>
+        <span class="legend-item">⚠ Roadwork Zone</span>
+      </div>
+    </div>
+
+    @if (!hasValidCoordinates) {
     <div class="map-preview-empty" role="status" aria-live="polite">
       <i class="fas fa-map-location-dot" aria-hidden="true"></i>
-      <p>Enter all head and tail coordinates, then finish Tail Longitude to see a map preview.</p>
+      <p>Enter all head and tail coordinates to see an Azure Maps preview with markers.</p>
     </div>
-    }
-
-    @if (mapExternalUrl) {
-    <a class="map-preview-link" [href]="mapExternalUrl" target="_blank" rel="noopener noreferrer">
-      Open full map in OpenStreetMap
-    </a>
     }
 
     <section class="snapshot-card" aria-label="Live project snapshot">

@@ -1,9 +1,10 @@
-import { Component, OnInit, Input, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit, OnDestroy, HostListener } from '@angular/core';
 import { ToastrService } from 'ngx-toastr';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RoadworkProject } from '../../models/roadwork-project.model';
 import { RoadworkService } from '../../services/roadwork.service';
+import * as atlas from 'azure-maps-control';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-project-input-form',
@@ -11,12 +12,23 @@ import { RoadworkService } from '../../services/roadwork.service';
   styleUrls: ['./project-input-form.component.scss'],
   standalone: false,
 })
-export class ProjectInputFormComponent implements OnInit {
+export class ProjectInputFormComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() project: RoadworkProject | null = null;
   @Output() saved = new EventEmitter<RoadworkProject>();
   @Output() cancelled = new EventEmitter<void>();
+  @ViewChild('miniMapContainer') miniMapContainer!: ElementRef;
 
   form!: FormGroup;
+  isSaving = false;
+  isMapFullscreen = false;
+
+  private miniMap!: atlas.Map;
+  private miniMapDataSource!: atlas.source.DataSource;
+  private miniMapReady = false;
+  private formChangesSub: any;
+  private headMarker!: atlas.HtmlMarker;
+  private tailMarker!: atlas.HtmlMarker;
+  private roadworkMarker!: atlas.HtmlMarker;
 
   //impactLevels = ['Low', 'Medium', 'High'];
   statuses = ['Draft', 'Active', 'Completed'];
@@ -24,7 +36,6 @@ export class ProjectInputFormComponent implements OnInit {
   constructor(
     private fb: FormBuilder,
     private roadworkService: RoadworkService,
-    private sanitizer: DomSanitizer,
     private toastr: ToastrService
   ) { }
 
@@ -50,10 +61,193 @@ export class ProjectInputFormComponent implements OnInit {
       //impactLevel: [this.project?.impactLevel ?? 'Medium', Validators.required],
       status: [this.project?.status ?? 'Draft', Validators.required],
     });
+
+    // Watch coordinate fields to update the mini map
+    this.formChangesSub = this.form.valueChanges.subscribe(() => {
+      this.updateMiniMap();
+    });
+  }
+
+  ngAfterViewInit(): void {
+    this.initMiniMap();
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscKey(): void {
+    if (this.isMapFullscreen) this.closeFullscreen();
+  }
+
+  toggleFullscreen(): void {
+    this.isMapFullscreen = !this.isMapFullscreen;
+    // Resize map after DOM updates
+    setTimeout(() => this.miniMap?.resize(), 50);
+  }
+
+  closeFullscreen(): void {
+    this.isMapFullscreen = false;
+    setTimeout(() => this.miniMap?.resize(), 50);
+  }
+
+  ngOnDestroy(): void {
+    this.formChangesSub?.unsubscribe();
+    this.miniMap?.dispose();
+  }
+
+  private initMiniMap(): void {
+    if (!this.miniMapContainer?.nativeElement) return;
+
+    this.miniMap = new atlas.Map(this.miniMapContainer.nativeElement, {
+      authOptions: {
+        authType: atlas.AuthenticationType.subscriptionKey,
+        subscriptionKey: environment.azureMapsKey
+      },
+      center: [-82.9988, 39.9612],
+      zoom: 7,
+      view: 'Auto',
+      interactive: true
+    });
+
+    this.miniMap.events.add('ready', () => {
+      this.miniMapDataSource = new atlas.source.DataSource();
+      this.miniMap.sources.add(this.miniMapDataSource);
+
+      // Line between head and tail
+      this.miniMap.layers.add(new atlas.layer.LineLayer(this.miniMapDataSource, 'route-line', {
+        strokeColor: '#dc2626',
+        strokeWidth: 4,
+        strokeDashArray: [4, 4]
+      }));
+
+      // Create identical pin markers with different colors
+      const pinSvg = (color: string, letter: string) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="42" viewBox="0 0 30 42">` +
+        `<path d="M15 0C6.7 0 0 6.7 0 15c0 11 15 27 15 27s15-16 15-27C30 6.7 23.3 0 15 0z" fill="${color}" stroke="#333" stroke-width="1"/>` +
+        `<circle cx="15" cy="15" r="7" fill="#fff"/>` +
+        `<text x="15" y="19" text-anchor="middle" font-size="11" font-weight="bold" fill="${color}">${letter}</text>` +
+        `</svg>`;
+
+      this.headMarker = new atlas.HtmlMarker({
+        htmlContent: pinSvg('#22c55e', 'H'),
+        position: [0, 0],
+        anchor: 'bottom',
+        visible: false,
+        draggable: true
+      });
+      this.tailMarker = new atlas.HtmlMarker({
+        htmlContent: pinSvg('#ef4444', 'T'),
+        position: [0, 0],
+        anchor: 'bottom',
+        visible: false,
+        draggable: true
+      });
+      // Roadwork construction symbol at midpoint
+      const roadworkSvg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">` +
+        `<polygon points="18,2 34,34 2,34" fill="#f59e0b" stroke="#b45309" stroke-width="2" stroke-linejoin="round"/>` +
+        `<text x="18" y="28" text-anchor="middle" font-size="18" font-weight="bold" fill="#000">⚠</text>` +
+        `</svg>`;
+
+      this.roadworkMarker = new atlas.HtmlMarker({
+        htmlContent: roadworkSvg,
+        position: [0, 0],
+        anchor: 'center',
+        visible: false,
+        draggable: false
+      });
+
+      this.miniMap.markers.add(this.headMarker);
+      this.miniMap.markers.add(this.tailMarker);
+      this.miniMap.markers.add(this.roadworkMarker);
+
+      // Update form fields in real time when markers are dragged
+      this.miniMap.events.add('drag', this.headMarker, () => {
+        const pos = this.headMarker.getOptions().position;
+        if (pos) {
+          const [lng, lat] = pos as [number, number];
+          this.form.patchValue(
+            { headLat: Math.round(lat * 1e6) / 1e6, headLng: Math.round(lng * 1e6) / 1e6 },
+            { emitEvent: false }
+          );
+          this.updateLine();
+        }
+      });
+
+      this.miniMap.events.add('drag', this.tailMarker, () => {
+        const pos = this.tailMarker.getOptions().position;
+        if (pos) {
+          const [lng, lat] = pos as [number, number];
+          this.form.patchValue(
+            { tailLat: Math.round(lat * 1e6) / 1e6, tailLng: Math.round(lng * 1e6) / 1e6 },
+            { emitEvent: false }
+          );
+          this.updateLine();
+        }
+      });
+
+      this.miniMapReady = true;
+      this.updateMiniMap();
+    });
+  }
+
+  private updateMiniMap(): void {
+    if (!this.miniMapReady || !this.miniMapDataSource) return;
+
+    this.miniMapDataSource.clear();
+
+    if (!this.hasValidCoordinates) {
+      this.headMarker.setOptions({ visible: false });
+      this.tailMarker.setOptions({ visible: false });
+      this.roadworkMarker.setOptions({ visible: false });
+      return;
+    }
+
+    const headLat = Number(this.form.get('headLat')?.value);
+    const headLng = Number(this.form.get('headLng')?.value);
+    const tailLat = Number(this.form.get('tailLat')?.value);
+    const tailLng = Number(this.form.get('tailLng')?.value);
+
+    // Update head marker (green pin with "H")
+    this.headMarker.setOptions({ position: [headLng, headLat], visible: true });
+
+    // Update tail marker (red pin with "T")
+    this.tailMarker.setOptions({ position: [tailLng, tailLat], visible: true });
+
+    this.updateLine();
+
+    // Fit map to show both points with padding
+    const bounds = atlas.data.BoundingBox.fromPositions([
+      [headLng, headLat],
+      [tailLng, tailLat]
+    ]);
+    this.miniMap.setCamera({
+      bounds: bounds,
+      padding: 50
+    });
+  }
+
+  /** Redraws the dashed line between head and tail markers without moving the camera */
+  private updateLine(): void {
+    if (!this.miniMapDataSource) return;
+    this.miniMapDataSource.clear();
+
+    const headPos = this.headMarker.getOptions().position as [number, number];
+    const tailPos = this.tailMarker.getOptions().position as [number, number];
+
+    if (headPos && tailPos) {
+      this.miniMapDataSource.add(new atlas.data.Feature(
+        new atlas.data.LineString([headPos, tailPos])
+      ));
+
+      // Position roadwork symbol at midpoint
+      const midLng = (headPos[0] + tailPos[0]) / 2;
+      const midLat = (headPos[1] + tailPos[1]) / 2;
+      this.roadworkMarker.setOptions({ position: [midLng, midLat], visible: true });
+    }
   }
 
   onSave(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.isSaving) return;
+    this.isSaving = true;
     const raw = this.form.value;
     const toDateStr = (val: Date | null) =>
       val instanceof Date
@@ -65,15 +259,21 @@ export class ProjectInputFormComponent implements OnInit {
       ...raw,
       lat: Number(raw.headLat ?? 0),
       lng: Number(raw.headLng ?? 0),
+      headLat: Number(raw.headLat ?? 0),
+      headLng: Number(raw.headLng ?? 0),
+      tailLat: Number(raw.tailLat ?? 0),
+      tailLng: Number(raw.tailLng ?? 0),
       startDate: toDateStr(raw.startDate),
       endDate: toDateStr(raw.endDate),
+      status: this.project?.status ?? 'Draft',
     }).subscribe({
       next: (saved) => {
+        this.isSaving = false;
         this.toastr.success('Project saved successfully.');
         this.saved.emit(saved);
       },
       error: (error) => {
-        this.toastr.error('Failed to save project.');
+        this.isSaving = false;
         console.error('Failed to save project', error);
       }
     });
@@ -90,46 +290,17 @@ export class ProjectInputFormComponent implements OnInit {
     const tailLat = Number(this.form?.get('tailLat')?.value);
     const tailLng = Number(this.form?.get('tailLng')?.value);
 
-    return [headLat, headLng, tailLat, tailLng].every(Number.isFinite)
+    const coordsValid = [headLat, headLng, tailLat, tailLng].every(Number.isFinite)
       && headLat >= -90 && headLat <= 90
       && headLng >= -180 && headLng <= 180
       && tailLat >= -90 && tailLat <= 90
-      && tailLng >= -180 && tailLng <= 180
-      && !!this.form?.get('tailLng')?.touched;
-  }
+      && tailLng >= -180 && tailLng <= 180;
 
-  get mapPreviewUrl(): SafeResourceUrl | null {
-    if (!this.hasValidCoordinates) {
-      return null;
+    // When editing an existing project, skip the touched check since fields are pre-populated
+    if (this.project?.id) {
+      return coordsValid;
     }
-
-    // Show a route from head to tail if both are valid
-    const headLat = Number(this.form.get('headLat')?.value);
-    const headLng = Number(this.form.get('headLng')?.value);
-    const tailLat = Number(this.form.get('tailLat')?.value);
-    const tailLng = Number(this.form.get('tailLng')?.value);
-
-    // Use a bounding box that covers both points
-    const minLat = Math.min(headLat, tailLat) - 0.01;
-    const maxLat = Math.max(headLat, tailLat) + 0.01;
-    const minLng = Math.min(headLng, tailLng) - 0.01;
-    const maxLng = Math.max(headLng, tailLng) + 0.01;
-
-    // Show both markers (head and tail) using OpenStreetMap static embed (no route line, but both markers)
-    // For a simple embed, only one marker is supported, so show head marker, but in the future a custom map can be used
-    // For now, show the head marker as before
-    const previewUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${headLat}%2C${headLng}`;
-    return this.sanitizer.bypassSecurityTrustResourceUrl(previewUrl);
-  }
-
-  get mapExternalUrl(): string | null {
-    if (!this.hasValidCoordinates) {
-      return null;
-    }
-
-    const lat = Number(this.form.get('headLat')?.value);
-    const lng = Number(this.form.get('headLng')?.value);
-    return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=14/${lat}/${lng}`;
+    return coordsValid && !!this.form?.get('tailLng')?.touched;
   }
 
   get snapshotProjectName(): string {

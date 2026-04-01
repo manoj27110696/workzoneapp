@@ -77,6 +77,36 @@
   margin-bottom: 12px;
 }
 
+.alert-warning {
+  color: #856404;
+  background-color: #fff3cd;
+  border: 1px solid #ffeeba;
+  padding: 8px 12px;
+  border-radius: 4px;
+  margin-bottom: 12px;
+}
+
+.csv-errors-panel {
+  max-height: 200px;
+  overflow-y: auto;
+
+  strong {
+    display: block;
+    margin-bottom: 6px;
+  }
+}
+
+.csv-error-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+
+  li {
+    margin-bottom: 2px;
+  }
+}
+
 .dashboard-metrics {
   margin: 8px 0;
   display: grid;
@@ -203,5 +233,20 @@
 
   .action-buttons {
     flex-wrap: wrap;
+  }
+}
+
+.loading-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 0;
+  color: var(--planner-muted-text, #94a3b8);
+
+  p {
+    margin: 0;
+    font-size: 14px;
   }
 }
