@@ -1,6 +1,6 @@
 import { Component, OnInit, Output, EventEmitter, ElementRef, ViewChild } from '@angular/core';
 import { RoadworkProject } from '../../models/roadwork-project.model';
-import { RoadworkService } from '../../services/roadwork.service';
+import { RoadworkService, CsvValidationError, CsvDuplicateEntry } from '../../services/roadwork.service';
 import { AiSummaryService } from '../../services/ai-summary.service';
 import { switchMap } from 'rxjs/operators';
 import { ToastrService } from 'ngx-toastr';
@@ -19,9 +19,13 @@ export class ProjectDashboardComponent implements OnInit {
 
   projects: RoadworkProject[] = [];
   csvError: string | null = null;
+  csvValidationErrors: CsvValidationError[] = [];
+  csvDuplicates: CsvDuplicateEntry[] = [];
   showDeleteConfirm = false;
   projectToDelete: RoadworkProject | null = null;
   statusMessage = '';
+  isLoading = false;
+  isDeleting = false;
 
   importing = false;
 
@@ -31,19 +35,28 @@ export class ProjectDashboardComponent implements OnInit {
     private toastr: ToastrService
   ) { }
 
+  downloadTemplate(): void {
+    const link = document.createElement('a');
+    link.href = 'assets/roadwork-template.csv';
+    link.download = 'roadwork-template.csv';
+    link.click();
+  }
+
   ngOnInit(): void {
     this.loadProjects();
   }
 
   loadProjects(): void {
+    this.isLoading = true;
     this.roadworkService.getAll().subscribe({
       next: (projects) => {
         this.projects = projects;
+        this.isLoading = false;
         this.toastr.success('Projects loaded.');
       },
       error: () => {
+        this.isLoading = false;
         this.csvError = 'Failed to load projects from backend API.';
-        this.toastr.error('Failed to load projects.');
       }
     });
   }
@@ -54,6 +67,8 @@ export class ProjectDashboardComponent implements OnInit {
 
   onCsvUpload(event: Event): void {
     this.csvError = null;
+    this.csvValidationErrors = [];
+    this.csvDuplicates = [];
     this.statusMessage = '';
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -66,18 +81,29 @@ export class ProjectDashboardComponent implements OnInit {
     const reader = new FileReader();
     reader.onload = (e) => {
       const text = e.target?.result as string;
-      const parsed = this.roadworkService.parseCsv(text);
-      if (!parsed.length) {
-        this.csvError = 'No valid rows found. Ensure the CSV has a header row and project_name column.';
-        this.toastr.error('No valid rows found in CSV.');
+      const result = this.roadworkService.parseCsvWithValidation(text, this.projects);
+
+      this.csvValidationErrors = result.errors;
+      this.csvDuplicates = result.duplicates;
+
+      if (result.errors.length > 0) {
+        this.toastr.error(`${result.errors.length} validation error(s) found in CSV.`);
+      }
+      if (result.duplicates.length > 0) {
+        this.toastr.warning(`${result.duplicates.length} duplicate(s) detected.`);
+      }
+
+      if (!result.validProjects.length) {
+        this.csvError = 'No valid rows found after validation. Please fix the errors below and re-upload.';
+        this.toastr.error('No valid rows to import.');
         return;
       }
 
-      this.roadworkService.saveMany(parsed as RoadworkProject[]).subscribe({
+      this.roadworkService.saveMany(result.validProjects as RoadworkProject[]).subscribe({
         next: () => {
           this.loadProjects();
-          this.statusMessage = `Uploaded ${parsed.length} projects from CSV.`;
-          this.toastr.success(`Uploaded ${parsed.length} projects from CSV.`);
+          this.statusMessage = `Uploaded ${result.validProjects.length} projects from CSV.`;
+          this.toastr.success(`Uploaded ${result.validProjects.length} projects from CSV.`);
         },
         error: () => {
           this.csvError = 'Failed to persist uploaded CSV projects.';
@@ -91,10 +117,10 @@ export class ProjectDashboardComponent implements OnInit {
 
   generateBriefFor(project: RoadworkProject): void {
     const brief = this.aiService.generateBrief(project);
-    project.congestionWindows = brief.congestionWindows;
-    project.detourSuggestions = brief.detourSuggestions;
-    project.impactSummary = brief.impactSummary;
-    project.publicNotice = brief.publicNotice;
+    // project.congestionWindows = brief.congestionWindows;
+    // project.detourSuggestions = brief.detourSuggestions;
+    // project.impactSummary = brief.impactSummary;
+    // project.publicNotice = brief.publicNotice;
 
     this.roadworkService.save(project).subscribe({
       next: (savedProject) => {
@@ -116,15 +142,17 @@ export class ProjectDashboardComponent implements OnInit {
 
   deleteConfirmed(): void {
     if (this.projectToDelete?.id) {
+      this.isDeleting = true;
       this.roadworkService.delete(this.projectToDelete.id).subscribe({
         next: () => {
+          this.isDeleting = false;
           this.loadProjects();
           this.statusMessage = 'Project deleted.';
           this.toastr.success('Project deleted.');
         },
         error: () => {
+          this.isDeleting = false;
           this.csvError = 'Failed to delete project.';
-          this.toastr.error('Failed to delete project.');
         }
       });
     }

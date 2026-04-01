@@ -17,11 +17,15 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   location TEXT NOT NULL,
                   lat REAL NOT NULL,
                   lng REAL NOT NULL,
+                  head_lat REAL NULL,
+                  head_lng REAL NULL,
+                  tail_lat REAL NULL,
+                  tail_lng REAL NULL,
                   road_segment TEXT NOT NULL,
                   start_date TEXT NOT NULL,
                   end_date TEXT NOT NULL,
-                  impact_level TEXT NOT NULL,
-                  estimated_daily_traffic INTEGER NOT NULL,
+                  impact_level TEXT NULL,
+                  estimated_daily_traffic INTEGER NULL,
                   status TEXT NOT NULL,
                   created_at TEXT NOT NULL,
                   congestion_windows_json TEXT NOT NULL DEFAULT '[]',
@@ -38,11 +42,15 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   location text NOT NULL,
                   lat double precision NOT NULL,
                   lng double precision NOT NULL,
+                  head_lat double precision NULL,
+                  head_lng double precision NULL,
+                  tail_lat double precision NULL,
+                  tail_lng double precision NULL,
                   road_segment text NOT NULL,
                   start_date text NOT NULL,
                   end_date text NOT NULL,
-                  impact_level text NOT NULL,
-                  estimated_daily_traffic integer NOT NULL,
+                  impact_level text NULL,
+                  estimated_daily_traffic integer NULL,
                   status text NOT NULL,
                   created_at text NOT NULL,
                   congestion_windows_json text NOT NULL DEFAULT '[]',
@@ -67,6 +75,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                location AS Location,
                                lat AS Lat,
                                lng AS Lng,
+                               head_lat AS HeadLat,
+                               head_lng AS HeadLng,
+                               tail_lat AS TailLat,
+                               tail_lng AS TailLng,
                                road_segment AS RoadSegment,
                                start_date AS StartDate,
                                end_date AS EndDate,
@@ -98,6 +110,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                location AS Location,
                                lat AS Lat,
                                lng AS Lng,
+                               head_lat AS HeadLat,
+                               head_lng AS HeadLng,
+                               tail_lat AS TailLat,
+                               tail_lng AS TailLng,
                                road_segment AS RoadSegment,
                                start_date AS StartDate,
                                end_date AS EndDate,
@@ -135,6 +151,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                location,
                                lat,
                                lng,
+                               head_lat,
+                               head_lng,
+                               tail_lat,
+                               tail_lng,
                                road_segment,
                                start_date,
                                end_date,
@@ -153,6 +173,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                @Location,
                                @Lat,
                                @Lng,
+                               @HeadLat,
+                               @HeadLng,
+                               @TailLat,
+                               @TailLng,
                                @RoadSegment,
                                @StartDate,
                                @EndDate,
@@ -185,6 +209,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                location = @Location,
                                lat = @Lat,
                                lng = @Lng,
+                               head_lat = @HeadLat,
+                               head_lng = @HeadLng,
+                               tail_lat = @TailLat,
+                               tail_lng = @TailLng,
                                road_segment = @RoadSegment,
                                start_date = @StartDate,
                                end_date = @EndDate,
@@ -227,8 +255,12 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
         parameters.Add("ProjectName", request.ProjectName);
         parameters.Add("Description", request.Description);
         parameters.Add("Location", request.Location);
-        parameters.Add("Lat", request.Lat);
-        parameters.Add("Lng", request.Lng);
+        parameters.Add("Lat", request.Lat != 0 ? request.Lat : request.HeadLat ?? 0);
+        parameters.Add("Lng", request.Lng != 0 ? request.Lng : request.HeadLng ?? 0);
+        parameters.Add("HeadLat", request.HeadLat);
+        parameters.Add("HeadLng", request.HeadLng);
+        parameters.Add("TailLat", request.TailLat);
+        parameters.Add("TailLng", request.TailLng);
         parameters.Add("RoadSegment", request.RoadSegment);
         parameters.Add("StartDate", request.StartDate);
         parameters.Add("EndDate", request.EndDate);
@@ -252,6 +284,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
             row.Location,
             row.Lat,
             row.Lng,
+            row.HeadLat,
+            row.HeadLng,
+            row.TailLat,
+            row.TailLng,
             row.RoadSegment,
             row.StartDate,
             row.EndDate,
