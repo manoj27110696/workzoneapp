@@ -1,19 +1,48 @@
 import { Injectable } from '@angular/core';
 import { RoadworkProject, ImpactBrief } from '../models/roadwork-project.model';
+import { HttpClient } from '@angular/common/http';
+import { Observable, of } from 'rxjs';
+import { map, catchError } from 'rxjs/operators';
 
 @Injectable({ providedIn: 'root' })
 export class AiSummaryService {
+  constructor(private http: HttpClient) {}
 
   /**
-   * Generates an impact brief for a project using heuristics + AI-style summarization.
-   * In production, replace the body with an HTTP call to an AI API (OpenAI, Azure OpenAI, etc.)
+   * Loads the impact_brief from sample-detour.json and returns it as an ImpactBrief.
+   * Falls back to local generation if the file is missing or invalid.
    */
-  generateBrief(project: RoadworkProject): ImpactBrief {
+  generateBrief(project: RoadworkProject): Observable<ImpactBrief> {
+    return this.http.get<any>('assets/sample-detour.json').pipe(
+      map(json => {
+        if (json && json.impact_brief) {
+          // Use the impact_brief from the JSON for the summary
+          return {
+            projectId: project.id || 'sample',
+            projectName: project.projectName,
+            generatedAt: new Date().toISOString(),
+            congestionWindows: [],
+            detourSuggestions: [],
+            impactSummary: json.impact_brief,
+            publicNotice: '',
+          };
+        } else {
+          // Fallback to local generation
+          return this.generateBriefFallback(project);
+        }
+      }),
+      catchError(() => of(this.generateBriefFallback(project)))
+    );
+  }
+
+  /**
+   * Fallback: Generates an impact brief using local logic if JSON is missing.
+   */
+  private generateBriefFallback(project: RoadworkProject): ImpactBrief {
     const congestionWindows = this.estimateCongestionWindows(project);
     const detourSuggestions = this.suggestDetours(project);
     const impactSummary = this.buildImpactSummary(project, congestionWindows);
     const publicNotice = this.buildPublicNotice(project, congestionWindows, detourSuggestions);
-
     return {
       projectId: project.id!,
       projectName: project.projectName,
