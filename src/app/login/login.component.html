@@ -33,15 +33,15 @@
     <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate class="login-form" id="login-form" aria-describedby="login-subtitle">
 
       <div class="form-group">
-        <label for="username">Username</label>
+        <label for="username">Email</label>
         <div class="input-wrapper">
-          <i class="fa fa-user input-icon" aria-hidden="true"></i>
+          <i class="fa fa-envelope input-icon" aria-hidden="true"></i>
           <input
             id="username"
-            type="text"
+            type="email"
             formControlName="username"
-            placeholder="Enter your username"
-            autocomplete="username"
+            placeholder="Enter your email address"
+            autocomplete="email"
             required
             aria-required="true"
             [attr.aria-invalid]="form.get('username')!.invalid && form.get('username')!.touched ? 'true' : 'false'"
@@ -50,7 +50,8 @@
           />
         </div>
         <div class="field-error" id="username-error" *ngIf="form.get('username')!.invalid && form.get('username')!.touched" aria-live="polite">
-          Username is required.
+          <span *ngIf="form.get('username')!.hasError('required')">Email is required.</span>
+          <span *ngIf="form.get('username')!.hasError('email')">Please enter a valid email address.</span>
         </div>
       </div>
 
@@ -83,8 +84,9 @@
         <i class="fa fa-exclamation-circle" aria-hidden="true"></i> {{ errorMessage }}
       </div>
 
-      <button type="submit" class="btn-sign-in">
-        <i class="fa fa-sign-in" aria-hidden="true"></i> Sign In
+      <button type="submit" class="btn-sign-in" [disabled]="isLoading">
+        <i class="fa" [class.fa-sign-in]="!isLoading" [class.fa-spinner]="isLoading" [class.fa-spin]="isLoading" aria-hidden="true"></i>
+        {{ isLoading ? 'Signing in…' : 'Sign In' }}
       </button>
 
       <div class="form-links" aria-label="Account assistance">

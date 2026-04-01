@@ -1,6 +1,10 @@
 using System.Linq;
+using System.Text;
 using DotNetEnv;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using RoadworkPlanner.Api.Data;
+using RoadworkPlanner.Api.Features.Auth;
 using RoadworkPlanner.Api.Features.Projects;
 using RoadworkPlanner.Api.Services.AzureMaps;
 
@@ -39,6 +43,30 @@ var databaseOptions = new DatabaseOptions
 builder.Services.AddSingleton(databaseOptions);
 builder.Services.AddSingleton<IDbConnectionFactory, DbConnectionFactory>();
 builder.Services.AddScoped<IRoadworkProjectsRepository, DapperRoadworkProjectsRepository>();
+builder.Services.AddScoped<IAuthRepository, SqliteAuthRepository>();
+builder.Services.AddSingleton<JwtTokenService>();
+
+// JWT Authentication
+var jwtSecret = builder.Configuration["Jwt:Secret"]
+    ?? Environment.GetEnvironmentVariable("JWT_SECRET")
+    ?? throw new InvalidOperationException("JWT_SECRET is not configured.");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer           = true,
+            ValidateAudience         = true,
+            ValidateLifetime         = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer              = "RoadworkPlanner",
+            ValidAudience            = "RoadworkPlannerApp",
+            IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 builder.Services.AddCors(options =>
 {
@@ -69,12 +97,57 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 
 using (var scope = app.Services.CreateScope())
 {
     var repository = scope.ServiceProvider.GetRequiredService<IRoadworkProjectsRepository>();
     await repository.InitializeAsync();
+
+    var authRepo = scope.ServiceProvider.GetRequiredService<IAuthRepository>();
+    await authRepo.InitializeAsync();
 }
+
+// ── Auth endpoints ──────────────────────────────────────────────────────────
+var authGroup = app.MapGroup("/api/auth").WithTags("Auth");
+
+authGroup.MapPost("/login", async Task<IResult> (
+    LoginRequest request,
+    IAuthRepository authRepo,
+    JwtTokenService jwtService,
+    CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+        return TypedResults.BadRequest("Email and password are required.");
+
+    var user = await authRepo.GetUserByEmailAsync(request.Email, cancellationToken);
+    if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        return TypedResults.Unauthorized();
+
+    var role = await authRepo.GetUserRoleAsync(user.Id, cancellationToken) ?? string.Empty;
+
+    var redirectUrl = role switch
+    {
+        "ODOT Planners"      => "/planner",
+        "District Manager"   => "/planner",
+        "Communication Team" => "/planner",
+        _                    => "/login"
+    };
+
+    var token = jwtService.Generate(user, role);
+
+    return TypedResults.Ok(new LoginResponse(
+        token,
+        user.Email,
+        user.FirstName,
+        user.LastName,
+        role,
+        redirectUrl));
+})
+.WithName("Login")
+.WithSummary("Authenticate a user and return a JWT token")
+.AllowAnonymous();
 
 var projectGroup = app.MapGroup("/api/projects").WithTags("Projects");
 

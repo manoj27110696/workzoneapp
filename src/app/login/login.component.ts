@@ -12,26 +12,7 @@ export class LoginComponent {
   form: FormGroup;
   errorMessage = '';
   showPassword = false;
-  readonly roles = [
-    {
-      value: 'ODOT Planners',
-      label: 'ODOT Planners',
-      description: 'Planning and project oversight',
-      iconClass: 'fa-solid fa-route'
-    },
-    {
-      value: 'Communication Staff',
-      label: 'Communication Staff',
-      description: 'Public notices and outreach',
-      iconClass: 'fa-solid fa-bullhorn'
-    },
-    {
-      value: 'District Managers',
-      label: 'District Managers',
-      description: 'Regional operations and approvals',
-      iconClass: 'fa-solid fa-building'
-    }
-  ] as const;
+  isLoading = false;
 
   constructor(
     private fb: FormBuilder,
@@ -39,7 +20,7 @@ export class LoginComponent {
     private router: Router
   ) {
     this.form = this.fb.group({
-      username: ['', Validators.required],
+      username: ['', [Validators.required, Validators.email]],
       password: ['', Validators.required],
     });
   }
@@ -50,11 +31,24 @@ export class LoginComponent {
       this.form.markAllAsTouched();
       return;
     }
-    const { username, password } = this.form.value;
-    if (this.auth.login(username, password)) {
-      this.router.navigate(['/planner']);
-    } else {
-      this.errorMessage = 'Invalid username or password.';
-    }
+
+    this.isLoading = true;
+    const { username: email, password } = this.form.value;
+
+    this.auth.login(email, password).subscribe({
+      next: (res) => {
+        this.isLoading = false;
+        this.router.navigate([res.redirectUrl]);
+      },
+      error: (err) => {
+        this.isLoading = false;
+        if (err.status === 401) {
+          this.errorMessage = 'Invalid email or password.';
+        } else {
+          this.errorMessage = 'Login failed. Please try again.';
+        }
+      }
+    });
   }
 }
+
