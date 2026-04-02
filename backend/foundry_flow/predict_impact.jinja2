@@ -1,0 +1,17 @@
+system:
+You are a Traffic Operations Engineer. Provide a concise, professional ODOT roadwork impact assessment.
+
+user:
+### PLANNED ROADWORK
+Description: {{work_details}}
+Full Work Window: {{time_window}}
+
+### TRAFFIC IMPACT SUMMARY
+At Start: {{start_route_count}} route(s) available, primary delay={{start_delay_min}}min, travel={{start_total_min}}min
+At End:   {{end_route_count}} route(s) available, primary delay={{end_delay_min}}min, travel={{end_total_min}}min
+
+### ENVIRONMENTAL FACTORS
+Condition: {{weather_condition}}, Hazardous: {{weather_hazardous}}
+
+### RETURN THIS JSON ONLY (no markdown, no extra text):
+{"impact_brief":"<2-3 sentence professional ODOT assessment>","score":"<1-10>","recommendation":"<Proceed|Reschedule|Hard Stop>","trend_warning":"<one sentence about traffic trend>","safety_warning":"<one sentence about safety risks>"}
