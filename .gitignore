@@ -64,3 +64,10 @@ Thumbs.db
 # Local database artifacts
 backend/*.db
 backend/*.db-*
+/.vs
+/src/.vs
+/Dev Session Notes
+/backend/obj/RoadworkPlanner.Api.csproj.nuget.dgspec.json
+/backend/obj/RoadworkPlanner.Api.csproj.nuget.g.props
+/backend/obj/RoadworkPlanner.Api.csproj.nuget.dgspec.json
+/backend/obj/RoadworkPlanner.Api.csproj.nuget.g.props
