@@ -56,13 +56,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     {
         options.TokenValidationParameters = new TokenValidationParameters
         {
-            ValidateIssuer           = true,
-            ValidateAudience         = true,
-            ValidateLifetime         = true,
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer              = "RoadworkPlanner",
-            ValidAudience            = "RoadworkPlannerApp",
-            IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+            ValidIssuer = "RoadworkPlanner",
+            ValidAudience = "RoadworkPlannerApp",
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
         };
     });
 
@@ -143,10 +143,10 @@ authGroup.MapPost("/login", async Task<IResult> (
 
     var redirectUrl = role switch
     {
-        "ODOT Planners"      => "/planner",
-        "District Manager"   => "/planner",
+        "ODOT Planners" => "/planner",
+        "District Manager" => "/planner",
         "Communication Team" => "/planner",
-        _                    => "/login"
+        _ => "/login"
     };
 
     var token = jwtService.Generate(user, role);

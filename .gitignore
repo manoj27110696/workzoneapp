@@ -64,3 +64,7 @@ Thumbs.db
 # Local database artifacts
 backend/*.db
 backend/*.db-*
+.github/skills/winmd-api-search/scripts/cache-generator/obj/Debug/net8.0/CacheGenerator.AssemblyInfo.cs
+/.vs
+/Dev Session Notes
+/src/.vs
