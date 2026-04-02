@@ -11,6 +11,7 @@ import { ImpactBrief } from '../../models/roadwork-project.model';
 })
 export class ImpactBriefComponent {
   @Input() project: RoadworkProject | null = null;
+  @Input() overlayMode = false;
   @Output() back = new EventEmitter<void>();
 
   brief: ImpactBrief | null = null;

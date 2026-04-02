@@ -16,9 +16,6 @@
       <button type="button" [class.active]="activeView === 'map'" [attr.aria-current]="activeView === 'map' ? 'page' : null" (click)="setView('map')">
         <i class="fas fa-map-location-dot me-1" aria-hidden="true"></i>Map View
       </button>
-      <button type="button" [class.active]="activeView === 'admin'" [attr.aria-current]="activeView === 'admin' ? 'page' : null" (click)="setView('admin')">
-        <i class="fas fa-gear me-1" aria-hidden="true"></i>Admin Dashboard
-      </button>
     </div>
 
     <div class="nav-actions">
@@ -31,6 +28,11 @@
         </span>
         <i class="fas fa-sun theme-toggle-icon" aria-hidden="true"></i>
       </label>
+
+      <button class="nav-icon-btn" type="button" aria-label="Notifications">
+        <i class="fas fa-bell" aria-hidden="true"></i>
+        <span class="nav-badge" aria-hidden="true">!</span>
+      </button>
 
       <div class="api-status" [class.connected]="apiStatus === 'connected'"
         [class.unavailable]="apiStatus === 'unavailable'" role="status" aria-live="polite">
@@ -59,7 +61,7 @@
     </div>
   </nav>
 
-  <main class="planner-content" id="planner-main" tabindex="-1">
+  <main class="planner-content" [class.map-view]="activeView === 'map'" id="planner-main" tabindex="-1">
     <h1 class="sr-only">Roadwork planner workspace</h1>
     @if (activeView === 'dashboard') {
     <section id="planner-panel-projects" aria-label="Projects dashboard">
@@ -76,16 +78,22 @@
     </section>
     }
 
-    @if (activeView === 'brief') {
-    <section id="planner-panel-projects" aria-label="Impact brief">
-      <app-impact-brief [project]="selectedProject" (back)="goToDashboard()">
-      </app-impact-brief>
-    </section>
-    }
-
     @if (activeView === 'map') {
-    <section id="planner-panel-map" aria-label="Map view">
+    <section id="planner-panel-map" class="map-panel-host" aria-label="Map view">
       <app-impact-map [projects]="allProjects" [focusedProject]="selectedProject"></app-impact-map>
+
+      <!-- Impact Brief overlay panel -->
+      @if (briefOverlayProject) {
+      <div class="brief-overlay" role="dialog" aria-modal="true" aria-label="Impact Brief">
+        <div class="brief-overlay-panel">
+          <app-impact-brief
+            [project]="briefOverlayProject"
+            [overlayMode]="true"
+            (back)="closeBriefOverlay()">
+          </app-impact-brief>
+        </div>
+      </div>
+      }
     </section>
     }
 

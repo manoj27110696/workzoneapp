@@ -1,25 +1,25 @@
 :host {
-  display: flex;
-  flex-direction: column;
+  display: block;
   flex: 1 1 auto;
   min-height: 0;
-  height: 100%;
+  position: relative;
+  overflow: hidden;
 }
 
 .map-wrapper {
-  position: relative;
-  border: 1px solid #c5dce8;
-  border-radius: 6px;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
 }
 
 .map-legend {
-  padding: 6px 12px;
-  background: #f0f6fb;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  padding: 5px 12px;
+  background: rgba(240, 246, 251, 0.92);
   border-bottom: 1px solid #c5dce8;
   font-size: 12px;
   display: flex;
@@ -56,9 +56,10 @@
 
 /* Changed from .leaflet-map */
 .azure-map {
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  min-height: 0;
+  height: 100%;
   background-color: #f0f6fb;
 }
 
@@ -73,13 +74,21 @@
 }
 
 .map-keyboard-list {
+  /* Rendered as absolutely positioned overlay so it doesn't shrink the map canvas */
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
   border-top: 1px solid #c5dce8;
-  background: #ffffff;
-  padding: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 8px 12px;
+  z-index: 10;
+  max-height: 120px;
+  overflow-y: auto;
 
   h3 {
-    margin: 0 0 10px;
-    font-size: 14px;
+    margin: 0 0 6px;
+    font-size: 13px;
     color: #1f2a44;
   }
 }

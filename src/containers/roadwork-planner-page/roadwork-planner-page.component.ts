@@ -16,6 +16,7 @@ export class RoadworkPlannerPageComponent implements OnInit {
 
   activeView: ActiveView = 'dashboard';
   selectedProject: RoadworkProject | null = null;
+  briefOverlayProject: RoadworkProject | null = null;
   allProjects: RoadworkProject[] = [];
   apiStatus: 'checking' | 'connected' | 'unavailable' = 'checking';
   theme: 'dark' | 'light' = 'dark';
@@ -81,7 +82,13 @@ export class RoadworkPlannerPageComponent implements OnInit {
 
   showBrief(project: RoadworkProject): void {
     this.selectedProject = project;
-    this.activeView = 'brief';
+    this.briefOverlayProject = project;
+    this.refreshProjects();
+    this.activeView = 'map';
+  }
+
+  closeBriefOverlay(): void {
+    this.briefOverlayProject = null;
   }
 
   onFormSaved(project: RoadworkProject): void {

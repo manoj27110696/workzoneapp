@@ -111,35 +111,101 @@
   margin: 8px 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 .grid-toolbar {
   margin: 12px 0;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.toolbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 28px;
+  background: var(--planner-card-border, rgba(255,255,255,0.15));
+  flex-shrink: 0;
+}
+
+.btn-group-secondary {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-add {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 9px 18px;
+}
+
+.grid-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--planner-card-border, rgba(255,255,255,0.15));
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: var(--planner-muted-text, #94a3b8);
+
+  input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--planner-card-text, #f1f5f9);
+    font-size: 13px;
+    width: 200px;
+
+    &::placeholder { color: var(--planner-muted-text, #64748b); }
+  }
 }
 
 .metric-card {
   background: var(--planner-metric-bg, #111827);
   border: 1px solid var(--planner-card-border, #334155);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-left-width: 4px;
+
+  &.metric-total  { border-left-color: #3b82f6; .metric-icon { color: #3b82f6; } }
+  &.metric-active { border-left-color: #22c55e; .metric-icon { color: #22c55e; } }
+  &.metric-high   { border-left-color: #ef4444; .metric-icon { color: #ef4444; } }
+  &.metric-draft  { border-left-color: #f59e0b; .metric-icon { color: #f59e0b; } }
+  &.metric-done   { border-left-color: #8b5cf6; .metric-icon { color: #8b5cf6; } }
+}
+
+.metric-icon {
+  font-size: 22px;
+  opacity: 0.9;
+  flex-shrink: 0;
 }
 
 .metric-label {
   margin: 0;
   color: var(--planner-muted-text, #94a3b8);
   font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .metric-value {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   color: var(--planner-card-text, #f8fafc);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
+  line-height: 1;
 }
 
 .roadwork-grid {
