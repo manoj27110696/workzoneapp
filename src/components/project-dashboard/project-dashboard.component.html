@@ -57,6 +57,10 @@
   </div>
 
   <div class="grid-toolbar" role="toolbar" aria-label="Project actions">
+    <div class="grid-search">
+      <i class="fas fa-search" aria-hidden="true"></i>
+      <input type="search" [(ngModel)]="gridSearchText" placeholder="Filter projects..." aria-label="Filter projects" />
+    </div>
     @if (isPlanner) {
       <button kendoButton class="btn btn-primary" type="button" (click)="addProject.emit()">
         <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
