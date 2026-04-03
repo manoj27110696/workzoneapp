@@ -1,4 +1,5 @@
-<main class="brief-container" aria-labelledby="brief-title">
+<main class="brief-container" [class.overlay-mode]="overlayMode" aria-labelledby="brief-title">
+  @if (!overlayMode) {
   <div class="brief-header no-print">
     <button kendoButton class="btn btn-secondary" (click)="back.emit()">
       <i class="fas fa-arrow-left me-2" aria-hidden="true"></i>Back to Dashboard
@@ -12,17 +13,35 @@
       </button>
     </div>
   </div>
+  }
 
   @if (generating) {
   <div class="generating-indicator" role="status" aria-live="polite">
+    @if (overlayMode) {
+    <div class="overlay-generating">
+      <div class="overlay-cover-bg"></div>
+      <div class="overlay-cover-controls no-print">
+        <button class="overlay-back-btn" type="button" (click)="back.emit()" aria-label="Close brief">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="overlay-loading-content">
+        <kendo-loader type="infinite-spinner" size="medium"></kendo-loader>
+        <span>Generating AI brief...</span>
+      </div>
+    </div>
+    } @else {
     <kendo-loader type="infinite-spinner" size="medium"></kendo-loader>
     <span>Generating AI impact brief...</span>
+    }
   </div>
   }
 
   @if (brief && !generating) {
   <div class="brief-document" id="brief-printable">
-    <!-- Cover -->
+
+    @if (!overlayMode) {
+    <!-- Standard non-overlay cover -->
     <div class="brief-cover">
       <div class="dot-badge {{ project?.impactLevel === 'High' ? 'badge-danger' : project?.impactLevel === 'Medium' ? 'badge-warning' : 'badge-success' }}">
         {{ project?.impactLevel }} Impact
@@ -34,21 +53,85 @@
       </p>
       <p class="generated-label">AI-Generated Brief &bull; {{ brief.generatedAt | date:'medium' }}</p>
     </div>
+    }
 
+    @if (overlayMode) {
+    <!-- Overlay bold cover — ODOT style -->
+    <div class="overlay-cover">
+      <div class="overlay-cover-bg"></div>
+      <!-- Floating controls over the cover -->
+      <div class="overlay-cover-controls no-print">
+        <button class="overlay-back-btn" type="button" (click)="back.emit()" aria-label="Close brief">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        </button>
+        <div class="overlay-cover-actions">
+          <button class="overlay-action-btn" (click)="regenerate()" [disabled]="generating" title="Regenerate">
+            <i class="fas fa-rotate" aria-hidden="true"></i>
+          </button>
+          <button class="overlay-action-btn" (click)="printBrief()" title="Export">
+            <i class="fas fa-print" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+      <div class="overlay-cover-content">
+        <div class="overlay-loc-tag">
+          <i class="fas fa-map-marker-alt me-1"></i>{{ project?.location }}
+        </div>
+        <h1 class="overlay-project-name">{{ brief.projectName | uppercase }}</h1>
+        <div class="overlay-cover-meta">
+          {{ project?.roadSegment }} &nbsp;·&nbsp; {{ project?.startDate }} – {{ project?.endDate }}
+        </div>
+        <div class="overlay-impact-tag {{ project?.impactLevel === 'High' ? 'impact-high' : project?.impactLevel === 'Medium' ? 'impact-medium' : 'impact-low' }}">
+          <i class="fas fa-triangle-exclamation me-1"></i>{{ project?.impactLevel | uppercase }} IMPACT
+        </div>
+      </div>
+    </div>
+
+    <!-- HERE'S YOUR REAL-TIME SUMMARY banner -->
+    <div class="overlay-banner">
+      <span>HERE'S YOUR PROJECT IMPACT SUMMARY:</span>
+    </div>
+
+    <!-- Impact Summary — red alert card -->
+    <div class="overlay-alert-card">
+      <p>{{ brief.impactSummary }}</p>
+    </div>
+
+    <!-- Detour Suggestions -->
+    <div class="overlay-section-card">
+      <div class="overlay-section-title">
+        <i class="fas fa-route me-2"></i>SUGGESTED DETOURS
+      </div>
+      <ul class="overlay-list">
+        @for (detour of brief.detourSuggestions; track detour) {
+        <li>{{ detour }}</li>
+        }
+      </ul>
+    </div>
+
+    <!-- Public Notice -->
+    <div class="overlay-section-card">
+      <div class="overlay-section-title-row">
+        <span class="overlay-section-title"><i class="fas fa-bullhorn me-2"></i>DRAFT PUBLIC NOTICE</span>
+        <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()">
+          <i class="fas fa-copy me-1"></i>Copy
+        </button>
+      </div>
+      <pre class="overlay-notice-text">{{ brief.publicNotice }}</pre>
+    </div>
+
+    <!-- Footer disclaimer -->
+    <div class="overlay-footer">
+      <i class="fas fa-circle-info me-1"></i>
+      This brief was AI-generated and is subject to review before distribution.
+    </div>
+    }
+
+    @if (!overlayMode) {
     <!-- Impact Summary -->
     <section class="brief-section">
       <h2><i class="fas fa-chart-bar me-2"></i>Impact Summary</h2>
       <p>{{ brief.impactSummary }}</p>
-    </section>
-
-    <!-- Congestion Windows -->
-    <section class="brief-section">
-      <h2><i class="fas fa-clock me-2"></i>Predicted Congestion Windows</h2>
-      <ul>
-        @for (window of brief.congestionWindows; track window) {
-        <li>{{ window }}</li>
-        }
-      </ul>
     </section>
 
     <!-- Detour Suggestions -->
@@ -76,6 +159,8 @@
       <i class="fas fa-circle-info me-1" aria-hidden="true"></i>
       This brief was AI-generated based on project data and is subject to review before distribution.
     </p>
+    }
+
   </div>
   }
 </main>

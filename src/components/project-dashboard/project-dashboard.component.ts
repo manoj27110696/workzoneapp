@@ -19,6 +19,7 @@ export class ProjectDashboardComponent implements OnInit {
   @ViewChild('csvUploadInput') csvUploadInput?: ElementRef<HTMLInputElement>;
 
   projects: RoadworkProject[] = [];
+  gridSearchText = '';
   csvError: string | null = null;
   csvValidationErrors: CsvValidationError[] = [];
   csvDuplicates: CsvDuplicateEntry[] = [];
@@ -47,6 +48,18 @@ export class ProjectDashboardComponent implements OnInit {
 
   get isCommunicationTeam(): boolean {
     return this.authService.getRole() === 'Communication Team';
+  }
+
+  get filteredProjects(): RoadworkProject[] {
+    const term = (this.gridSearchText || '').toLowerCase().trim();
+    if (!term) return this.projects;
+    return this.projects.filter(p =>
+      (p.projectName || '').toLowerCase().includes(term) ||
+      (p.location || '').toLowerCase().includes(term) ||
+      (p.roadSegment || '').toLowerCase().includes(term) ||
+      (p.status || '').toLowerCase().includes(term)
+    );
+  }
   }
 
   downloadTemplate(): void {

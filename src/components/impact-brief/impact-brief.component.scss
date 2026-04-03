@@ -6,6 +6,375 @@
   overflow: auto;
 }
 
+.brief-container.overlay-mode {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  background: #111827;
+  color: #f0f0f0;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+
+  // Hide standard header in overlay — controls are embedded in cover
+  .brief-header {
+    display: none;
+  }
+
+  // Make document fill the full panel height as flex column
+  .brief-document {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .generating-indicator {
+    color: #7eb8f7;
+    padding: 0;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 13px;
+  }
+}
+
+// --- Overlay Cover (ODOT bold header) ---
+.overlay-cover {
+  position: relative;
+  min-height: 155px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.overlay-cover-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, #0a1628 0%, #1a3a6b 55%, #0f2245 100%);
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    right: 0;
+    height: 70%;
+    background: linear-gradient(to top, rgba(0,0,0,0.72) 0%, transparent 100%);
+  }
+}
+
+.overlay-cover-content {
+  position: relative;
+  z-index: 2;
+  padding: 44px 12px 12px; /* clears floating controls above */
+}
+
+// Floating controls overlay — back arrow top-left, actions top-right
+.overlay-cover-controls {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px;
+}
+
+.overlay-back-btn {
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.15s;
+
+  &:hover {
+    background: rgba(239, 59, 45, 0.8);
+    border-color: #ef3b2d;
+  }
+}
+
+.overlay-cover-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.overlay-action-btn {
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.85);
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.15s, color 0.15s;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+// Overlay loading state (inside cover frame)
+.overlay-generating {
+  position: relative;
+  min-height: 180px;
+  background: linear-gradient(160deg, #0a1628 0%, #1a3a6b 55%, #0f2245 100%);
+  display: flex;
+  flex-direction: column;
+
+  .overlay-cover-bg {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.overlay-loading-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+  color: #7eb8f7;
+  font-size: 13px;
+  padding: 40px 16px;
+}
+
+.overlay-loc-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.55);
+  margin-bottom: 4px;
+}
+
+.overlay-project-name {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+  margin: 0 0 6px;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+}
+
+.overlay-cover-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.65);
+  margin-bottom: 10px;
+  letter-spacing: 0.02em;
+}
+
+.overlay-impact-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+
+  &.impact-high   { background: #c0392b; color: #fff; }
+  &.impact-medium { background: #e67e22; color: #fff; }
+  &.impact-low    { background: #27ae60; color: #fff; }
+}
+
+// --- "HERE'S YOUR..." banner ---
+.overlay-banner {
+  background: #162236;
+  padding: 8px 14px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #7fafd4;
+  text-transform: uppercase;
+  border-top: 1px solid #2a3f5f;
+  border-bottom: 2px solid #ef3b2d;
+}
+
+// --- Red alert summary card ---
+.overlay-alert-card {
+  background: #b03020;
+  //border-left: 5px solid #ff2211;
+  padding: 12px 14px;
+  margin: 0;
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.65;
+    color: #fff;
+  }
+}
+
+// --- Dark section cards with red left accent ---
+.overlay-section-card {
+  background: #1a2333;
+  //border-left: 4px solid #ef3b2d;
+  margin: 0;
+  padding: 12px 14px;
+  border-bottom: 2px solid #0d1520;
+
+  &:last-of-type {
+    border-bottom: none;
+    flex: 1 1 auto; /* last card grows to fill remaining panel height */
+  }
+}
+
+.overlay-section-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ef3b2d;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  i { color: #ef3b2d; }
+}
+
+.overlay-section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  gap: 8px;
+
+  .overlay-section-title { margin-bottom: 0; flex: 1; }
+}
+
+.overlay-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    padding: 5px 8px 5px 18px;
+    font-size: 12.5px;
+    color: #c8d8ec;
+    line-height: 1.55;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+
+    &:last-child { border-bottom: none; }
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #ef3b2d;
+    }
+  }
+}
+
+.overlay-notice-text {
+  margin: 0;
+  font-size: 11.5px;
+  color: #b0c8e0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+
+// --- Footer ---
+.overlay-footer {
+  background: #0f1a2b;
+  border-top: 1px solid #1e3050;
+  padding: 8px 14px;
+  font-size: 10.5px;
+  color: #5a7898;
+  font-style: italic;
+  margin-top: auto;
+}
+
+// --- Overlay toolbar header styles ---
+.overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.overlay-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+
+  i { color: #ef3b2d; }
+}
+
+.overlay-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.btn-close-overlay {
+  background: rgba(239, 59, 45, 0.15);
+  border: 1px solid rgba(239, 59, 45, 0.4);
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 4px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 15px;
+  transition: background 0.15s, color 0.15s;
+
+  &:hover {
+    background: #ef3b2d;
+    border-color: #ef3b2d;
+    color: #fff;
+  }
+}
+
 .brief-container {
   display: flex;
   flex-direction: column;
