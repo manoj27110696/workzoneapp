@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dapper;
 using RoadworkPlanner.Api.Data;
+using RoadworkPlanner.Api.Services.ImpactPredictor;
 
 namespace RoadworkPlanner.Api.Features.Projects;
 
@@ -31,7 +32,9 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   congestion_windows_json TEXT NOT NULL DEFAULT '[]',
                   detour_suggestions_json TEXT NOT NULL DEFAULT '[]',
                   impact_summary TEXT NULL,
-                  public_notice TEXT NULL
+                  public_notice TEXT NULL,
+                  detours_json TEXT NULL,
+                  closure_polygon_json TEXT NULL
               );
               """
             : """
@@ -56,13 +59,27 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   congestion_windows_json text NOT NULL DEFAULT '[]',
                   detour_suggestions_json text NOT NULL DEFAULT '[]',
                   impact_summary text NULL,
-                  public_notice text NULL
+                  public_notice text NULL,
+                  detours_json text NULL,
+                  closure_polygon_json text NULL
               );
               """;
 
         using var connection = connectionFactory.CreateConnection();
         connection.Open();
         await connection.ExecuteAsync(sql);
+
+        // Migrate existing tables: add new columns if they don't exist yet
+        if (connectionFactory.Provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN detours_json TEXT NULL;"); } catch { /* column already exists */ }
+            try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN closure_polygon_json TEXT NULL;"); } catch { /* column already exists */ }
+        }
+        else
+        {
+            await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN IF NOT EXISTS detours_json text NULL;");
+            await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN IF NOT EXISTS closure_polygon_json text NULL;");
+        }
     }
 
     public async Task<IReadOnlyList<RoadworkProjectDto>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -165,7 +182,9 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                congestion_windows_json,
                                detour_suggestions_json,
                                impact_summary,
-                               public_notice
+                               public_notice,
+                               detours_json,
+                               closure_polygon_json
                            ) VALUES (
                                @Id,
                                @ProjectName,
@@ -187,7 +206,9 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                @CongestionWindowsJson,
                                @DetourSuggestionsJson,
                                @ImpactSummary,
-                               @PublicNotice
+                               @PublicNotice,
+                               @DetoursJson,
+                               @ClosurePolygonJson
                            );
                            """;
 
@@ -222,7 +243,9 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                congestion_windows_json = @CongestionWindowsJson,
                                detour_suggestions_json = @DetourSuggestionsJson,
                                impact_summary = @ImpactSummary,
-                               public_notice = @PublicNotice
+                               public_notice = @PublicNotice,
+                               detours_json = @DetoursJson,
+                               closure_polygon_json = @ClosurePolygonJson
                            WHERE id = @Id;
                            """;
 
@@ -272,11 +295,20 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
         parameters.Add("DetourSuggestionsJson", JsonSerializer.Serialize(request.DetourSuggestions ?? Array.Empty<string>()));
         parameters.Add("ImpactSummary", request.ImpactSummary);
         parameters.Add("PublicNotice", request.PublicNotice);
+        parameters.Add("DetoursJson", request.Detours is not null ? JsonSerializer.Serialize(request.Detours) : null);
+        parameters.Add("ClosurePolygonJson", request.ClosurePolygon is not null ? JsonSerializer.Serialize(request.ClosurePolygon) : null);
         return parameters;
     }
 
     private static RoadworkProjectDto ToDto(RoadworkProjectRow row)
     {
+        var detours = string.IsNullOrWhiteSpace(row.DetoursJson)
+            ? null
+            : JsonSerializer.Deserialize<ImpactPredictorDetours>(row.DetoursJson);
+        var closurePolygon = string.IsNullOrWhiteSpace(row.ClosurePolygonJson)
+            ? null
+            : JsonSerializer.Deserialize<IReadOnlyList<double[]>>(row.ClosurePolygonJson);
+
         return new RoadworkProjectDto(
             row.Id,
             row.ProjectName,
@@ -298,7 +330,9 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
             DeserializeList(row.CongestionWindowsJson),
             DeserializeList(row.DetourSuggestionsJson),
             row.ImpactSummary,
-            row.PublicNotice);
+            row.PublicNotice,
+            detours,
+            closurePolygon);
     }
 
     private static IReadOnlyList<string> DeserializeList(string? json)

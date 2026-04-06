@@ -65,14 +65,15 @@
     bottom: 0;
     right: 0;
     height: 70%;
-    background: linear-gradient(to top, rgba(0,0,0,0.72) 0%, transparent 100%);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, transparent 100%);
   }
 }
 
 .overlay-cover-content {
   position: relative;
   z-index: 2;
-  padding: 44px 12px 12px; /* clears floating controls above */
+  padding: 44px 12px 12px;
+  /* clears floating controls above */
 }
 
 // Floating controls overlay — back arrow top-left, actions top-right
@@ -171,7 +172,7 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(255,255,255,0.55);
+  color: rgba(255, 255, 255, 0.55);
   margin-bottom: 4px;
 }
 
@@ -182,13 +183,13 @@
   letter-spacing: 0.01em;
   color: #ffffff;
   margin: 0 0 6px;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
 }
 
 .overlay-cover-meta {
   font-size: 11px;
   font-weight: 500;
-  color: rgba(255,255,255,0.65);
+  color: rgba(255, 255, 255, 0.65);
   margin-bottom: 10px;
   letter-spacing: 0.02em;
 }
@@ -202,9 +203,20 @@
   font-weight: 800;
   letter-spacing: 0.1em;
 
-  &.impact-high   { background: #c0392b; color: #fff; }
-  &.impact-medium { background: #e67e22; color: #fff; }
-  &.impact-low    { background: #27ae60; color: #fff; }
+  &.impact-high {
+    background: #c0392b;
+    color: #fff;
+  }
+
+  &.impact-medium {
+    background: #e67e22;
+    color: #fff;
+  }
+
+  &.impact-low {
+    background: #27ae60;
+    color: #fff;
+  }
 }
 
 // --- "HERE'S YOUR..." banner ---
@@ -246,7 +258,8 @@
 
   &:last-of-type {
     border-bottom: none;
-    flex: 1 1 auto; /* last card grows to fill remaining panel height */
+    flex: 1 1 auto;
+    /* last card grows to fill remaining panel height */
   }
 }
 
@@ -261,7 +274,9 @@
   align-items: center;
   gap: 6px;
 
-  i { color: #ef3b2d; }
+  i {
+    color: #ef3b2d;
+  }
 }
 
 .overlay-section-title-row {
@@ -271,7 +286,10 @@
   margin-bottom: 10px;
   gap: 8px;
 
-  .overlay-section-title { margin-bottom: 0; flex: 1; }
+  .overlay-section-title {
+    margin-bottom: 0;
+    flex: 1;
+  }
 }
 
 .overlay-list {
@@ -285,9 +303,11 @@
     font-size: 12.5px;
     color: #c8d8ec;
     line-height: 1.55;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 
-    &:last-child { border-bottom: none; }
+    &:last-child {
+      border-bottom: none;
+    }
 
     &::before {
       content: '';
@@ -310,8 +330,8 @@
   line-height: 1.6;
   white-space: pre-wrap;
   font-family: 'Segoe UI', Arial, sans-serif;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 4px;
   padding: 10px 12px;
 }
@@ -344,7 +364,9 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 
-  i { color: #ef3b2d; }
+  i {
+    color: #ef3b2d;
+  }
 }
 
 .overlay-header-actions {
@@ -453,9 +475,20 @@
   font-weight: 700;
   margin-bottom: 8px;
 
-  &.badge-danger { background: #f8d7da; color: #721c24; }
-  &.badge-warning { background: #fff3cd; color: #856404; }
-  &.badge-success { background: #d4edda; color: #155724; }
+  &.badge-danger {
+    background: #f8d7da;
+    color: #721c24;
+  }
+
+  &.badge-warning {
+    background: #fff3cd;
+    color: #856404;
+  }
+
+  &.badge-success {
+    background: #d4edda;
+    color: #155724;
+  }
 }
 
 .brief-section {
@@ -490,7 +523,9 @@
   align-items: center;
   margin-bottom: 12px;
 
-  h2 { margin: 0; }
+  h2 {
+    margin: 0;
+  }
 }
 
 .public-notice-text {
@@ -514,6 +549,7 @@
 }
 
 @media (max-width: 768px) {
+
   .brief-header,
   .section-header-row {
     flex-direction: column;
@@ -534,7 +570,16 @@
 }
 
 @media print {
-  .no-print { display: none !important; }
-  .brief-document { border: none; }
-  .brief-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .no-print {
+    display: none !important;
+  }
+
+  .brief-document {
+    border: none;
+  }
+
+  .brief-cover {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

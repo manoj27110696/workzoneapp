@@ -7,6 +7,7 @@ using RoadworkPlanner.Api.Data;
 using RoadworkPlanner.Api.Features.Auth;
 using RoadworkPlanner.Api.Features.Projects;
 using RoadworkPlanner.Api.Services.AzureMaps;
+using RoadworkPlanner.Api.Services.ImpactPredictor;
 
 
 
@@ -84,6 +85,16 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton(azureMapsOptions);
 builder.Services.AddHttpClient<AzureMapsRoutingService>();
+
+// Impact Predictor (Azure ML)
+var impactPredictorOptions = new ImpactPredictorOptions
+{
+    EndpointUrl = Environment.GetEnvironmentVariable("IMPACT_PREDICTOR_URL"),
+    ApiKey = Environment.GetEnvironmentVariable("IMPACT_PREDICTOR_KEY"),
+    AzureMapsKey = Environment.GetEnvironmentVariable("AZURE_MAPS_KEY") ?? string.Empty
+};
+builder.Services.AddSingleton(impactPredictorOptions);
+builder.Services.AddHttpClient<ImpactPredictorService>();
 
 builder.Services.AddHealthChecks()
     .AddCheck<RoadworkPlanner.Api.SqliteHealthCheck>("database", tags: ["ready"]);
@@ -194,13 +205,14 @@ projectGroup.MapGet("/{id}", async Task<IResult>
     .WithSummary("Get roadwork project by id");
 
 projectGroup.MapPost("/", async Task<IResult>
-    (UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, CancellationToken cancellationToken) =>
+    (UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, ImpactPredictorService impactPredictor, CancellationToken cancellationToken) =>
     {
         var validationErrors = RoadworkProjectValidator.Validate(request);
         if (validationErrors.Count > 0)
             return TypedResults.ValidationProblem(
                 validationErrors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()));
 
+        request = await EnrichWithImpactPrediction(request, impactPredictor, cancellationToken);
         var created = await repository.CreateAsync(request, cancellationToken);
         return TypedResults.Created($"/api/projects/{created.Id}", created);
     })
@@ -208,13 +220,14 @@ projectGroup.MapPost("/", async Task<IResult>
     .WithSummary("Create a roadwork project");
 
 projectGroup.MapPut("/{id}", async Task<IResult>
-    (string id, UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, CancellationToken cancellationToken) =>
+    (string id, UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, ImpactPredictorService impactPredictor, CancellationToken cancellationToken) =>
     {
         var validationErrors = RoadworkProjectValidator.Validate(request);
         if (validationErrors.Count > 0)
             return TypedResults.ValidationProblem(
                 validationErrors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()));
 
+        request = await EnrichWithImpactPrediction(request, impactPredictor, cancellationToken);
         var updated = await repository.UpdateAsync(id, request, cancellationToken);
         return updated is null ? TypedResults.NotFound() : TypedResults.Ok(updated);
     })
@@ -230,6 +243,89 @@ projectGroup.MapDelete("/{id}", async Task<IResult>
     .WithName("DeleteProject")
     .WithSummary("Delete a roadwork project");
 
+// ── Impact Predictor test endpoint ───────────────────────────────────────────
+var app2 = app.MapGroup("/api/impact-predictor").WithTags("Impact Predictor");
+
+app2.MapPost("/predict", async Task<IResult>
+    (ImpactPredictorRequest request, ImpactPredictorService impactPredictor, CancellationToken cancellationToken) =>
+    {
+        // Build a minimal UpsertRoadworkProjectRequest from the raw predictor fields
+        var parts = request.HeadLatLong.Split(',');
+        var headLat = parts.Length > 0 && double.TryParse(parts[0], out var hl) ? hl : 0;
+        var headLng = parts.Length > 1 && double.TryParse(parts[1], out var hln) ? hln : 0;
+        var tailParts = request.TailLatLong.Split(',');
+        var tailLat = tailParts.Length > 0 && double.TryParse(tailParts[0], out var tl) ? tl : 0;
+        var tailLng = tailParts.Length > 1 && double.TryParse(tailParts[1], out var tln) ? tln : 0;
+
+        var projectRequest = new UpsertRoadworkProjectRequest(
+            Id: null,
+            ProjectName: "Test",
+            Description: request.RoadworkDetails,
+            Location: string.Empty,
+            Lat: headLat, Lng: headLng,
+            HeadLat: headLat, HeadLng: headLng,
+            TailLat: tailLat, TailLng: tailLng,
+            RoadSegment: string.Empty,
+            StartDate: request.StartTime,
+            EndDate: request.EndTime,
+            ImpactLevel: null, EstimatedDailyTraffic: null,
+            Status: "planned",
+            CongestionWindows: null, DetourSuggestions: null,
+            ImpactSummary: null, PublicNotice: null,
+            CreatedAt: null);
+
+        var output = await impactPredictor.PredictAsync(projectRequest, cancellationToken);
+        return output is null
+            ? TypedResults.Problem("Impact predictor returned no output. Check that IMPACT_PREDICTOR_URL and IMPACT_PREDICTOR_KEY are configured.", statusCode: 503)
+            : TypedResults.Ok(output);
+    })
+    .WithName("PredictImpact")
+    .WithSummary("Test the Azure ML impact predictor directly")
+    .WithDescription("Calls the Azure ML scoring endpoint with the supplied coordinates and returns the raw impact prediction output.");
+
+
+static async Task<UpsertRoadworkProjectRequest> EnrichWithImpactPrediction(
+    UpsertRoadworkProjectRequest request,
+    ImpactPredictorService impactPredictor,
+    CancellationToken cancellationToken)
+{
+    var prediction = await impactPredictor.PredictAsync(request, cancellationToken);
+    if (prediction is null) return request;
+
+    // Build detour suggestion labels from the start routes returned by the predictor
+    var detourSuggestions = prediction.Detours?.StartRoutes
+        ?.Select(r => r.Label)
+        .ToList() as IReadOnlyList<string>
+        ?? request.DetourSuggestions
+        ?? [];
+
+    // Score 1-3 → Low, 4-6 → Medium, 7-10 → High
+    var impactLevel = int.TryParse(prediction.Score, out var score)
+        ? score switch { <= 3 => "Low", <= 6 => "Medium", _ => "High" }
+        : request.ImpactLevel;
+
+    // Build impact summary and public notice from prediction fields
+    var impactSummary = prediction.ImpactBrief ?? request.ImpactSummary;
+
+    var publicNoticeLines = new List<string>();
+    if (!string.IsNullOrWhiteSpace(prediction.ImpactBrief)) publicNoticeLines.Add(prediction.ImpactBrief);
+    if (!string.IsNullOrWhiteSpace(prediction.TrendWarning)) publicNoticeLines.Add($"Trend: {prediction.TrendWarning}");
+    if (!string.IsNullOrWhiteSpace(prediction.SafetyWarning)) publicNoticeLines.Add($"Safety: {prediction.SafetyWarning}");
+    if (prediction.Weather is { IsHazardous: true }) publicNoticeLines.Add($"Weather: {prediction.Weather.Condition}");
+    var publicNotice = publicNoticeLines.Count > 0
+        ? string.Join(" ", publicNoticeLines)
+        : request.PublicNotice;
+
+    return request with
+    {
+        ImpactLevel = impactLevel,
+        DetourSuggestions = detourSuggestions,
+        ImpactSummary = impactSummary,
+        PublicNotice = publicNotice,
+        Detours = prediction.Detours,
+        ClosurePolygon = prediction.ClosurePolygon
+    };
+}
 
 static async Task<IResult> HandleResolveRoadSegment(
     SegmentRouteRequest request,

@@ -1,7 +1,6 @@
+
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { RoadworkProject } from '../../models/roadwork-project.model';
-import { AiSummaryService } from '../../services/ai-summary.service';
-import { ImpactBrief } from '../../models/roadwork-project.model';
 
 @Component({
   selector: 'app-impact-brief',
@@ -14,26 +13,13 @@ export class ImpactBriefComponent {
   @Input() overlayMode = false;
   @Output() back = new EventEmitter<void>();
 
-  brief: ImpactBrief | null = null;
-  generating = false;
+  @Input() generating = false;
 
-  constructor(private aiService: AiSummaryService) {}
 
-  ngOnInit(): void {
-    if (this.project) {
-      this.regenerate();
-    }
+  get brief(): RoadworkProject | null {
+    return this.project;
   }
 
-  regenerate(): void {
-    this.generating = true;
-    setTimeout(() => {
-      this.aiService.generateBrief(this.project!).subscribe((brief) => {
-        this.brief = brief;
-        this.generating = false;
-      });
-    }, 600);
-  }
 
   printBrief(): void {
     window.print();

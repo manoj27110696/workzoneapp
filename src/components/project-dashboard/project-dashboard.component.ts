@@ -60,7 +60,7 @@ export class ProjectDashboardComponent implements OnInit {
       (p.status || '').toLowerCase().includes(term)
     );
   }
-  }
+
 
   downloadTemplate(): void {
     const link = document.createElement('a');
@@ -143,23 +143,8 @@ export class ProjectDashboardComponent implements OnInit {
   }
 
   generateBriefFor(project: RoadworkProject): void {
-    const brief = this.aiService.generateBrief(project);
-    // project.congestionWindows = brief.congestionWindows;
-    // project.detourSuggestions = brief.detourSuggestions;
-    // project.impactSummary = brief.impactSummary;
-    // project.publicNotice = brief.publicNotice;
-
-    this.roadworkService.save(project).subscribe({
-      next: (savedProject) => {
-        this.statusMessage = `Generated impact brief for ${savedProject.projectName}.`;
-        this.toastr.success(`Impact brief generated for ${savedProject.projectName}`);
-        this.viewBrief.emit(savedProject);
-      },
-      error: () => {
-        this.csvError = 'Failed to save generated impact brief.';
-        this.toastr.error('Failed to save generated impact brief.');
-      }
-    });
+    // Only show the brief, do not overwrite backend data
+    this.viewBrief.emit(project);
   }
 
   confirmDelete(project: RoadworkProject): void {

@@ -5,9 +5,9 @@
       <i class="fas fa-arrow-left me-2" aria-hidden="true"></i>Back to Dashboard
     </button>
     <div class="brief-header-actions">
-      <button kendoButton class="btn btn-secondary" (click)="regenerate()" [disabled]="generating">
+      <!-- <button kendoButton class="btn btn-secondary" (click)="regenerate()" [disabled]="generating">
         <i class="fas fa-rotate me-2" aria-hidden="true"></i>{{ generating ? 'Generating...' : 'Regenerate Brief' }}
-      </button>
+      </button> -->
       <button kendoButton class="btn btn-primary" (click)="printBrief()">
         <i class="fas fa-print me-2" aria-hidden="true"></i>Print / Export
       </button>
@@ -38,12 +38,15 @@
   }
 
   @if (brief && !generating) {
+  }
   <div class="brief-document" id="brief-printable">
 
     @if (!overlayMode) {
+    }
     <!-- Standard non-overlay cover -->
-    <div class="brief-cover">
-      <div class="dot-badge {{ project?.impactLevel === 'High' ? 'badge-danger' : project?.impactLevel === 'Medium' ? 'badge-warning' : 'badge-success' }}">
+    <!-- <div class="brief-cover">
+      <div
+        class="dot-badge {{ project?.impactLevel === 'High' ? 'badge-danger' : project?.impactLevel === 'Medium' ? 'badge-warning' : 'badge-success' }}">
         {{ project?.impactLevel }} Impact
       </div>
       <h1 id="brief-title">{{ brief.projectName }}</h1>
@@ -51,9 +54,9 @@
         {{ project?.location }} &bull; {{ project?.roadSegment }}<br />
         {{ project?.startDate }} – {{ project?.endDate }}
       </p>
-      <p class="generated-label">AI-Generated Brief &bull; {{ brief.generatedAt | date:'medium' }}</p>
-    </div>
-    }
+      <p class="generated-label">AI-Generated Brief &bull; {{ brief.generatedAt | date:'medium' }}</p> -->
+    <!-- </div> -->
+    <!-- } -->
 
     @if (overlayMode) {
     <!-- Overlay bold cover — ODOT style -->
@@ -65,9 +68,6 @@
           <i class="fas fa-arrow-left" aria-hidden="true"></i>
         </button>
         <div class="overlay-cover-actions">
-          <button class="overlay-action-btn" (click)="regenerate()" [disabled]="generating" title="Regenerate">
-            <i class="fas fa-rotate" aria-hidden="true"></i>
-          </button>
           <button class="overlay-action-btn" (click)="printBrief()" title="Export">
             <i class="fas fa-print" aria-hidden="true"></i>
           </button>
@@ -77,11 +77,12 @@
         <div class="overlay-loc-tag">
           <i class="fas fa-map-marker-alt me-1"></i>{{ project?.location }}
         </div>
-        <h1 class="overlay-project-name">{{ brief.projectName | uppercase }}</h1>
+        <h1 class="overlay-project-name">{{ brief!.projectName | uppercase }}</h1>
         <div class="overlay-cover-meta">
           {{ project?.roadSegment }} &nbsp;·&nbsp; {{ project?.startDate }} – {{ project?.endDate }}
         </div>
-        <div class="overlay-impact-tag {{ project?.impactLevel === 'High' ? 'impact-high' : project?.impactLevel === 'Medium' ? 'impact-medium' : 'impact-low' }}">
+        <div
+          class="overlay-impact-tag {{ project?.impactLevel === 'High' ? 'impact-high' : project?.impactLevel === 'Medium' ? 'impact-medium' : 'impact-low' }}">
           <i class="fas fa-triangle-exclamation me-1"></i>{{ project?.impactLevel | uppercase }} IMPACT
         </div>
       </div>
@@ -94,7 +95,7 @@
 
     <!-- Impact Summary — red alert card -->
     <div class="overlay-alert-card">
-      <p>{{ brief.impactSummary }}</p>
+      <p>{{ brief!.impactSummary }}</p>
     </div>
 
     <!-- Detour Suggestions -->
@@ -102,11 +103,11 @@
       <div class="overlay-section-title">
         <i class="fas fa-route me-2"></i>SUGGESTED DETOURS
       </div>
+      @if (brief!.detourSuggestions && brief!.detourSuggestions.length) {
       <ul class="overlay-list">
-        @for (detour of brief.detourSuggestions; track detour) {
-        <li>{{ detour }}</li>
-        }
+        <li *ngFor="let detour of brief!.detourSuggestions">{{ detour }}</li>
       </ul>
+      }
     </div>
 
     <!-- Public Notice -->
@@ -117,7 +118,7 @@
           <i class="fas fa-copy me-1"></i>Copy
         </button>
       </div>
-      <pre class="overlay-notice-text">{{ brief.publicNotice }}</pre>
+      <pre class="overlay-notice-text">{{ brief!.publicNotice }}</pre>
     </div>
 
     <!-- Footer disclaimer -->
@@ -131,28 +132,29 @@
     <!-- Impact Summary -->
     <section class="brief-section">
       <h2><i class="fas fa-chart-bar me-2"></i>Impact Summary</h2>
-      <p>{{ brief.impactSummary }}</p>
+      <p>{{ brief!.impactSummary }}</p>
     </section>
 
     <!-- Detour Suggestions -->
     <section class="brief-section">
       <h2><i class="fas fa-route me-2"></i>Suggested Detours</h2>
+      @if (brief!.detourSuggestions && brief!.detourSuggestions.length) {
       <ul>
-        @for (detour of brief.detourSuggestions; track detour) {
-        <li>{{ detour }}</li>
-        }
+        <li *ngFor="let detour of brief!.detourSuggestions">{{ detour }}</li>
       </ul>
+      }
     </section>
 
     <!-- Public Notice -->
     <section class="brief-section public-notice-section">
       <div class="section-header-row">
         <h2><i class="fas fa-bullhorn me-2" aria-hidden="true"></i>Draft Public Notice</h2>
-        <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()" kendoTooltip title="Copy to clipboard">
+        <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()" kendoTooltip
+          title="Copy to clipboard">
           <i class="fas fa-copy me-1" aria-hidden="true"></i>Copy
         </button>
       </div>
-      <pre class="public-notice-text">{{ brief.publicNotice }}</pre>
+      <pre class="public-notice-text">{{ brief!.publicNotice }}</pre>
     </section>
 
     <p class="disclaimer">
@@ -160,7 +162,3 @@
       This brief was AI-generated based on project data and is subject to review before distribution.
     </p>
     }
-
-  </div>
-  }
-</main>

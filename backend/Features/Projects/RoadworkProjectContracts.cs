@@ -1,3 +1,5 @@
+using RoadworkPlanner.Api.Services.ImpactPredictor;
+
 namespace RoadworkPlanner.Api.Features.Projects;
 
 public sealed record RoadworkProjectDto(
@@ -21,7 +23,9 @@ public sealed record RoadworkProjectDto(
     IReadOnlyList<string> CongestionWindows,
     IReadOnlyList<string> DetourSuggestions,
     string? ImpactSummary,
-    string? PublicNotice);
+    string? PublicNotice,
+    ImpactPredictorDetours? Detours,
+    IReadOnlyList<double[]>? ClosurePolygon);
 
 public sealed record UpsertRoadworkProjectRequest(
     string? Id,
@@ -44,7 +48,9 @@ public sealed record UpsertRoadworkProjectRequest(
     IReadOnlyList<string>? DetourSuggestions,
     string? ImpactSummary,
     string? PublicNotice,
-    string? CreatedAt);
+    string? CreatedAt,
+    ImpactPredictorDetours? Detours = null,
+    IReadOnlyList<double[]>? ClosurePolygon = null);
 
 internal sealed class RoadworkProjectRow
 {
@@ -69,4 +75,6 @@ internal sealed class RoadworkProjectRow
     public required string DetourSuggestionsJson { get; init; }
     public string? ImpactSummary { get; init; }
     public string? PublicNotice { get; init; }
+    public string? DetoursJson { get; init; }
+    public string? ClosurePolygonJson { get; init; }
 }
