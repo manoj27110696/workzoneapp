@@ -61,22 +61,24 @@
       <i class="fas fa-search" aria-hidden="true"></i>
       <input type="search" [(ngModel)]="gridSearchText" placeholder="Filter projects..." aria-label="Filter projects" />
     </div>
-    <div class="toolbar-actions">
-      <button kendoButton class="btn btn-primary btn-add" type="button" (click)="addProject.emit()">
-        <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
-      </button>
-      <span class="toolbar-sep" aria-hidden="true"></span>
-      <div class="btn-group-secondary">
-        <button kendoButton type="button" class="btn btn-outline-secondary" (click)="downloadTemplate()" kendoTooltip title="Download a blank CSV template with the correct column headers">
-          <i class="fas fa-download me-1" aria-hidden="true"></i>Template
+    @if (isPlanner) {
+      <div class="toolbar-actions">
+        <button kendoButton class="btn btn-primary btn-add" type="button" (click)="addProject.emit()">
+          <i class="fas fa-plus me-2" aria-hidden="true"></i>Add Project
         </button>
-        <button kendoButton type="button" class="btn btn-outline-secondary upload-btn" (click)="openCsvPicker()" kendoTooltip title="Upload CSV schedule" aria-describedby="csv-upload-help">
-          <i class="fas fa-file-csv me-1" aria-hidden="true"></i>Upload CSV
-        </button>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <div class="btn-group-secondary">
+          <button kendoButton type="button" class="btn btn-outline-secondary" (click)="downloadTemplate()" kendoTooltip title="Download a blank CSV template with the correct column headers">
+            <i class="fas fa-download me-1" aria-hidden="true"></i>Template
+          </button>
+          <button kendoButton type="button" class="btn btn-outline-secondary upload-btn" (click)="openCsvPicker()" kendoTooltip title="Upload CSV schedule" aria-describedby="csv-upload-help">
+            <i class="fas fa-file-csv me-1" aria-hidden="true"></i>Upload CSV
+          </button>
+        </div>
       </div>
-    </div>
-    <label for="csv-upload" class="sr-only">Upload roadwork projects CSV file</label>
-    <input #csvUploadInput id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
+      <label for="csv-upload" class="sr-only">Upload roadwork projects CSV file</label>
+      <input #csvUploadInput id="csv-upload" type="file" accept=".csv" class="hidden-input" (change)="onCsvUpload($event)" />
+    }
   </div>
 
   <div class="roadwork-grid-shell" role="region" aria-labelledby="dashboard-title" aria-describedby="dashboard-help">
@@ -115,26 +117,32 @@
   <kendo-grid-column title="Actions" [width]="180">
     <ng-template kendoGridCellTemplate let-dataItem>
       <div class="action-buttons">
-        <button kendoButton class="btn btn-secondary edit-btn" type="button" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project" [attr.aria-label]="'Edit ' + dataItem.projectName">
-          <i class="fas fa-pen-to-square" aria-hidden="true"></i>
-          <span class="sr-only">Edit {{ dataItem.projectName }}</span>
-        </button>
-        <button kendoButton class="btn btn-secondary edit-btn" type="button" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief" [attr.aria-label]="'Generate impact brief for ' + dataItem.projectName">
-          <i class="fas fa-file-alt" aria-hidden="true"></i>
-          <span class="sr-only">Generate impact brief for {{ dataItem.projectName }}</span>
-        </button>
-        <button kendoButton class="btn-danger" type="button" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project" [attr.aria-label]="'Delete ' + dataItem.projectName">
-          <i class="fas fa-trash-alt" aria-hidden="true"></i>
-          <span class="sr-only">Delete {{ dataItem.projectName }}</span>
-        </button>
-        <button kendoButton class="btn-success" type="button" (click)="approveProject(dataItem)" kendoTooltip title="Approve Project" [attr.aria-label]="'Approve ' + dataItem.projectName">
-          <i class="fa-regular fa-circle-check fa-lg" aria-hidden="true"></i>
-          <span class="sr-only">Approve {{ dataItem.projectName }}</span>
-        </button>
-        <button kendoButton class="btn-danger" type="button" (click)="rejectProject(dataItem)" kendoTooltip title="Reject Project" [attr.aria-label]="'Reject ' + dataItem.projectName">
-          <i class="fa-regular fa-circle-xmark fa-lg" aria-hidden="true"></i>
-          <span class="sr-only">Reject {{ dataItem.projectName }}</span>
-        </button>
+        @if (isPlanner) {
+          <button kendoButton class="btn btn-secondary edit-btn" type="button" (click)="editProject.emit(dataItem)" kendoTooltip title="Edit Project" [attr.aria-label]="'Edit ' + dataItem.projectName">
+            <i class="fas fa-pen-to-square" aria-hidden="true"></i>
+            <span class="sr-only">Edit {{ dataItem.projectName }}</span>
+          </button>
+          <button kendoButton class="btn-danger" type="button" (click)="confirmDelete(dataItem)" kendoTooltip title="Delete Project" [attr.aria-label]="'Delete ' + dataItem.projectName">
+            <i class="fas fa-trash-alt" aria-hidden="true"></i>
+            <span class="sr-only">Delete {{ dataItem.projectName }}</span>
+          </button>
+        }
+        @if (isDistrictManager) {
+          <button kendoButton class="btn-success" type="button" (click)="approveProject(dataItem)" kendoTooltip title="Approve Project" [attr.aria-label]="'Approve ' + dataItem.projectName">
+            <i class="fa-regular fa-circle-check fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">Approve {{ dataItem.projectName }}</span>
+          </button>
+          <button kendoButton class="btn-danger" type="button" (click)="rejectProject(dataItem)" kendoTooltip title="Reject Project" [attr.aria-label]="'Reject ' + dataItem.projectName">
+            <i class="fa-regular fa-circle-xmark fa-lg" aria-hidden="true"></i>
+            <span class="sr-only">Reject {{ dataItem.projectName }}</span>
+          </button>
+        }
+        @if (isCommunicationTeam) {
+          <button kendoButton class="btn btn-secondary edit-btn" type="button" (click)="generateBriefFor(dataItem)" kendoTooltip title="Generate Impact Brief" [attr.aria-label]="'Generate impact brief for ' + dataItem.projectName">
+            <i class="fas fa-file-alt" aria-hidden="true"></i>
+            <span class="sr-only">Generate impact brief for {{ dataItem.projectName }}</span>
+          </button>
+        }
       </div>
     </ng-template>
   </kendo-grid-column>

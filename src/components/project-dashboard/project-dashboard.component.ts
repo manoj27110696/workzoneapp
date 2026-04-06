@@ -2,6 +2,7 @@ import { Component, OnInit, Output, EventEmitter, ElementRef, ViewChild } from '
 import { RoadworkProject } from '../../models/roadwork-project.model';
 import { RoadworkService, CsvValidationError, CsvDuplicateEntry } from '../../services/roadwork.service';
 import { AiSummaryService } from '../../services/ai-summary.service';
+import { AuthService } from '../../app/services/auth.service';
 import { switchMap } from 'rxjs/operators';
 import { ToastrService } from 'ngx-toastr';
 
@@ -33,8 +34,21 @@ export class ProjectDashboardComponent implements OnInit {
   constructor(
     private roadworkService: RoadworkService,
     private aiService: AiSummaryService,
-    private toastr: ToastrService
+    private toastr: ToastrService,
+    private authService: AuthService
   ) { }
+
+  get isPlanner(): boolean {
+    return this.authService.getRole() === 'ODOT Planners';
+  }
+
+  get isDistrictManager(): boolean {
+    return this.authService.getRole() === 'District Manager';
+  }
+
+  get isCommunicationTeam(): boolean {
+    return this.authService.getRole() === 'Communication Team';
+  }
 
   get filteredProjects(): RoadworkProject[] {
     const term = (this.gridSearchText || '').toLowerCase().trim();
@@ -45,6 +59,7 @@ export class ProjectDashboardComponent implements OnInit {
       (p.roadSegment || '').toLowerCase().includes(term) ||
       (p.status || '').toLowerCase().includes(term)
     );
+  }
   }
 
   downloadTemplate(): void {
