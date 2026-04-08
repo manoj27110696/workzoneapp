@@ -73,7 +73,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
     {
-        policy.WithOrigins("http://localhost:4200")
+        policy.WithOrigins(
+                "http://localhost:4200",
+                "https://localhost:4200"
+            )
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -205,7 +208,7 @@ projectGroup.MapGet("/{id}", async Task<IResult>
     .WithSummary("Get roadwork project by id");
 
 projectGroup.MapPost("/", async Task<IResult>
-    (UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, ImpactPredictorService impactPredictor, CancellationToken cancellationToken) =>
+    (UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, ImpactPredictorService impactPredictor, AzureMapsRoutingService routingService, CancellationToken cancellationToken) =>
     {
         var validationErrors = RoadworkProjectValidator.Validate(request);
         if (validationErrors.Count > 0)
@@ -213,6 +216,7 @@ projectGroup.MapPost("/", async Task<IResult>
                 validationErrors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()));
 
         request = await EnrichWithImpactPrediction(request, impactPredictor, cancellationToken);
+        request = await EnrichWithRoutePath(request, routingService, cancellationToken);
         var created = await repository.CreateAsync(request, cancellationToken);
         return TypedResults.Created($"/api/projects/{created.Id}", created);
     })
@@ -220,7 +224,7 @@ projectGroup.MapPost("/", async Task<IResult>
     .WithSummary("Create a roadwork project");
 
 projectGroup.MapPut("/{id}", async Task<IResult>
-    (string id, UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, ImpactPredictorService impactPredictor, CancellationToken cancellationToken) =>
+    (string id, UpsertRoadworkProjectRequest request, IRoadworkProjectsRepository repository, ImpactPredictorService impactPredictor, AzureMapsRoutingService routingService, CancellationToken cancellationToken) =>
     {
         var validationErrors = RoadworkProjectValidator.Validate(request);
         if (validationErrors.Count > 0)
@@ -228,6 +232,7 @@ projectGroup.MapPut("/{id}", async Task<IResult>
                 validationErrors.GroupBy(e => e.Field).ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray()));
 
         request = await EnrichWithImpactPrediction(request, impactPredictor, cancellationToken);
+        request = await EnrichWithRoutePath(request, routingService, cancellationToken);
         var updated = await repository.UpdateAsync(id, request, cancellationToken);
         return updated is null ? TypedResults.NotFound() : TypedResults.Ok(updated);
     })
@@ -325,6 +330,34 @@ static async Task<UpsertRoadworkProjectRequest> EnrichWithImpactPrediction(
         Detours = prediction.Detours,
         ClosurePolygon = prediction.ClosurePolygon
     };
+}
+
+static async Task<UpsertRoadworkProjectRequest> EnrichWithRoutePath(
+    UpsertRoadworkProjectRequest request,
+    AzureMapsRoutingService routingService,
+    CancellationToken cancellationToken)
+{
+    // Skip if already populated or coords are missing
+    if (request.RoutePath is { Count: > 1 }) return request;
+    if (request.HeadLat is not { } headLat || request.HeadLng is not { } headLng) return request;
+    if (request.TailLat is not { } tailLat || request.TailLng is not { } tailLng) return request;
+
+    try
+    {
+        var pts = await routingService.GetRoutePointsAsync(headLat, headLng, tailLat, tailLng, cancellationToken);
+        if (pts.Count > 1)
+        {
+            // Store as [lng, lat] arrays to match GeoJSON / frontend convention
+            var routePath = pts.Select(p => new double[] { p.Longitude, p.Latitude }).ToList();
+            return request with { RoutePath = routePath };
+        }
+    }
+    catch
+    {
+        // Route fetch is best-effort; do not fail the save operation
+    }
+
+    return request;
 }
 
 static async Task<IResult> HandleResolveRoadSegment(
@@ -446,7 +479,7 @@ static async Task<IResult> HandleGenerateDetour(
     var detourRoutes = await routingService.GetDetourRoutesAsync(azureRequest, cancellationToken);
     if (!detourRoutes.Any())
     {
-        return TypedResults.NotFound("Azure Maps did not return any detour alternatives.");
+        return TypedResults.Ok(new DetourResponse(request.ProjectId, new List<DetourRouteDto>()));
     }
 
     var alternatives = detourRoutes

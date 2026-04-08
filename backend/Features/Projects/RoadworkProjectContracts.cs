@@ -25,7 +25,8 @@ public sealed record RoadworkProjectDto(
     string? ImpactSummary,
     string? PublicNotice,
     ImpactPredictorDetours? Detours,
-    IReadOnlyList<double[]>? ClosurePolygon);
+    IReadOnlyList<double[]>? ClosurePolygon,
+    IReadOnlyList<double[]>? RoutePath);
 
 public sealed record UpsertRoadworkProjectRequest(
     string? Id,
@@ -50,7 +51,8 @@ public sealed record UpsertRoadworkProjectRequest(
     string? PublicNotice,
     string? CreatedAt,
     ImpactPredictorDetours? Detours = null,
-    IReadOnlyList<double[]>? ClosurePolygon = null);
+    IReadOnlyList<double[]>? ClosurePolygon = null,
+    IReadOnlyList<double[]>? RoutePath = null);
 
 internal sealed class RoadworkProjectRow
 {
@@ -77,4 +79,5 @@ internal sealed class RoadworkProjectRow
     public string? PublicNotice { get; init; }
     public string? DetoursJson { get; init; }
     public string? ClosurePolygonJson { get; init; }
+    public string? RoutePathJson { get; init; }
 }

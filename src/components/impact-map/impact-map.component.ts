@@ -1,12 +1,30 @@
-
-import { Component, Input, OnChanges, AfterViewInit, ElementRef, ViewChild, SimpleChanges } from '@angular/core';
+import { Component, ViewChild, ElementRef, AfterViewInit, OnChanges, Input, SimpleChanges, signal, computed, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { finalize } from 'rxjs/operators';
-import { RoadworkProject } from '../../models/roadwork-project.model';
-import { DetourRequest, DetourResponse, DetourRoute } from '../../models/detour.model';
-import { DetourService } from '../../services/detour.service';
 import * as atlas from 'azure-maps-control';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { environment } from 'src/environments/environment';
+import { AzureMapsRoutingService } from 'src/services/azure-maps-routing.service';
+import { DetourService } from 'src/services/detour.service';
+import { RoadworkProject } from 'src/models/roadwork-project.model';
+import { DetourRequest, DetourResponse } from 'src/models/detour.model';
+
+// GeoJSON interfaces
+interface GeoJSONFeature {
+  type: 'Feature';
+  geometry: { type: 'Polygon'; coordinates: number[][][] };
+  properties: Record<string, any>;
+}
+interface GeoJSONFeatureCollection {
+  type: 'FeatureCollection';
+  features: GeoJSONFeature[];
+}
+interface BlockedSegment {
+  projectId: string;
+  projectName: string;
+  roadSegment: string;
+  coords: [number, number][];
+}
 
 @Component({
   selector: 'app-impact-map',
@@ -15,718 +33,406 @@ import { environment } from 'src/environments/environment';
   standalone: false,
 })
 export class ImpactMapComponent implements AfterViewInit, OnChanges {
+  @ViewChild('mapContainer', { static: false }) mapContainer!: ElementRef<HTMLDivElement>;
   @Input() projects: RoadworkProject[] = [];
   @Input() focusedProject: RoadworkProject | null = null;
-  @ViewChild('mapContainer') mapContainer!: ElementRef;
-  displayedProjectsCount = 0;
-  displayedProjects: RoadworkProject[] = [];
-  mapStatusMessage = '';
 
-  private detourSource!: atlas.source.DataSource;
-  private detourRequestInFlight = false;
+  // Signals for state
+  workzones = signal<GeoJSONFeatureCollection>({ type: 'FeatureCollection', features: [] });
+  blockedSegments = signal<BlockedSegment[]>([]);
+  displayedProjects = signal<RoadworkProject[]>([]);
+  displayedProjectsCount = computed(() => this.displayedProjects().length);
+  mapStatusMessage = signal('');
+  liveTravelTimeMinutes = signal<number | null>(null);
+  travelTimeTimestamp = signal<string | null>(null);
 
+  // Azure Maps objects
   private map!: atlas.Map;
   private dataSource!: atlas.source.DataSource;
-  private popup: atlas.Popup = new atlas.Popup();
-  private readonly AZURE_MAPS_KEY = environment.azureMapsKey; // Replace with your key
-  private readonly LIVE_TRAFFIC_FLOW: atlas.TrafficOptions['flow'] = 'relative';
-  private readonly routeCatalog: Record<string, atlas.data.Position[]> = {
-    'I-80/I-90 East — I-280/SR-420 to SR-51': [
-      [-83.1505, 41.6563],
-      [-83.1272, 41.6148],
-      [-83.0993, 41.5701],
-      [-83.0684, 41.5407]
-    ],
-    'I-90 Eastbound Clear Path': [
-      [-83.1201, 41.7902],
-      [-82.9824, 41.7609],
-      [-82.8408, 41.7306]
-    ]
-  };
+  private popup!: atlas.Popup;
+  private detourMarkers: atlas.HtmlMarker[] = [];
+  private snappedRoute: number[][] | null = null;
+  private isRoutingLoading = false;
+  private routingError: string | null = null;
 
   constructor(
-    private readonly detourService: DetourService,
-    private readonly http: HttpClient
+    private http: HttpClient,
+    private detourService: DetourService,
+    private routingService: AzureMapsRoutingService
   ) { }
 
   ngAfterViewInit(): void {
-    // Load detour polyline from assets and assign to the first project for demo
-    this.http.get<any>('assets/sample-detour.json').subscribe(detourJson => {
-      if (this.projects && this.projects.length > 0 && detourJson?.detours?.start_routes?.[0]?.polyline) {
-        // Assign the detour polyline to the first project for demonstration
-        this.projects[0].routePath = detourJson.detours.start_routes[0].polyline;
-      }
-      this.initMap();
-    }, err => {
-      // Fallback: just init map if detour JSON fails to load
-      this.initMap();
-    });
+    this.fetchWorkzonesFromProjects();
+    this.initMap();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['focusedProject']) {
+      if (this.focusedProject) {
+        this.trySnapRouteToRoads(this.focusedProject);
+        this.fetchAndApplyDetours(this.focusedProject);
+      } else {
+        this.liveTravelTimeMinutes.set(null);
+        this.travelTimeTimestamp.set(null);
+      }
+    }
     if ((changes['projects'] || changes['focusedProject']) && this.dataSource) {
       this.updateData();
     }
   }
 
-  trackByProject(project: RoadworkProject): string {
-    return project.id ? String(project.id) : `${project.projectName || ''}-${project.roadSegment || ''}`;
+  private fetchWorkzonesFromProjects(): void {
+    this.http.get<RoadworkProject[]>(`${environment.apiBaseUrl}/api/projects`).subscribe({
+      next: (projects) => {
+        const features: GeoJSONFeature[] = projects
+          .filter(p => Array.isArray(p.closurePolygon) && (p.closurePolygon as [number, number][]).length >= 3)
+          .map(p => {
+            const ring = p.closurePolygon as [number, number][];
+            const first = ring[0], last = ring[ring.length - 1];
+            const closed = (first[0] === last[0] && first[1] === last[1]) ? ring : [...ring, ring[0]];
+            return {
+              type: 'Feature',
+              geometry: { type: 'Polygon', coordinates: [closed] },
+              properties: { id: p.id, projectName: p.projectName }
+            };
+          });
+        this.workzones.set({ type: 'FeatureCollection', features });
+        this.displayedProjects.set(projects);
+
+        const routedProjects = projects.filter(
+          p => p.headLat != null && p.headLng != null && p.tailLat != null && p.tailLng != null
+        );
+
+        if (routedProjects.length === 0) {
+          this.blockedSegments.set([]);
+          if (this.dataSource) this.updateData();
+          return;
+        }
+
+        this.mapStatusMessage.set('Loading road routes\u2026');
+
+        // Use stored routePath when available; fall back to straight line if routing fails
+        const routeCalls = routedProjects.map(p => {
+          if (Array.isArray(p.routePath) && p.routePath.length > 1) {
+            return of({ _cached: p.routePath } as any);
+          }
+          return this.routingService
+            .getRoute([p.headLng!, p.headLat!], [p.tailLng!, p.tailLat!])
+            .pipe(catchError(() => of(null)));
+        });
+
+        forkJoin(routeCalls).subscribe(results => {
+          const segments: BlockedSegment[] = routedProjects.map((p, i) => {
+            const result = results[i];
+            let coords: [number, number][];
+            if (result?._cached) {
+              coords = (result._cached as any[]).map((pt: any) => [pt.lng ?? pt[0], pt.lat ?? pt[1]]);
+            } else {
+              const points = (result as any)?.routes?.[0]?.legs?.[0]?.points;
+              coords = (points && points.length > 1)
+                ? points.map((pt: any) => [pt.longitude, pt.latitude] as [number, number])
+                : [[p.headLng!, p.headLat!], [p.tailLng!, p.tailLat!]];
+            }
+            return { projectId: p.id ?? '', projectName: p.projectName, roadSegment: p.roadSegment, coords };
+          });
+          this.blockedSegments.set(segments);
+          this.mapStatusMessage.set('');
+          if (this.dataSource) this.updateData();
+        });
+      },
+      error: () => {
+        this.workzones.set({ type: 'FeatureCollection', features: [] });
+        this.displayedProjects.set([]);
+        this.mapStatusMessage.set('');
+      }
+    });
   }
-  
+
   private initMap(): void {
     this.map = new atlas.Map(this.mapContainer.nativeElement, {
+      center: [-82.99, 39.96],
+      zoom: 10,
+      language: 'en-US',
       authOptions: {
         authType: atlas.AuthenticationType.subscriptionKey,
-        subscriptionKey: this.AZURE_MAPS_KEY
+        subscriptionKey: environment.azureMapsKey,
       },
-      center: [-82.9988, 39.9612], // Default to Central Ohio area
-      zoom: 7,
-      view: 'Auto'
+      style: 'road',
+      showLogo: false,
+      showFeedbackLink: false,
     });
-
-    this.map.events.add('ready', async () => {
-      // Turn on live Azure Maps traffic overlays automatically.
-      this.map.setTraffic({
-        flow: this.LIVE_TRAFFIC_FLOW,
-        incidents: true
-      });
-
-      this.map.controls.add([
-        new atlas.control.TrafficControl({
-          flow: this.LIVE_TRAFFIC_FLOW,
-          incidents: true,
-          isActive: true,
-          style: atlas.ControlStyle.auto
-        }),
-        new atlas.control.TrafficLegendControl()
-      ], {
-        position: atlas.ControlPosition.TopRight
-      });
-
-      // Initialize DataSource
+    this.map.events.add('ready', () => {
       this.dataSource = new atlas.source.DataSource();
       this.map.sources.add(this.dataSource);
+      // --- Candy Cane Blocked Segment ---
+      // 1. Black border (contrast)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-border', {
+        strokeColor: '#1a0000',
+        strokeWidth: 8,
+        strokeCap: 'round',
+        filter: ['==', ['get', 'layerType'], 'blocked-segment'],
+      }));
+      // 2. Solid white base
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-white', {
+        strokeColor: '#ffffff',
+        strokeWidth: 5,
+        strokeCap: 'butt',
+        filter: ['==', ['get', 'layerType'], 'blocked-segment'],
+      }));
+      // 3. Dashed orange stripes
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-stripes', {
+        strokeColor: '#ff8c00',
+        strokeWidth: 5,
+        strokeCap: 'butt',
+        strokeDashArray: [2, 2],
+        filter: ['==', ['get', 'layerType'], 'blocked-segment'],
+      }));
 
-      // DataSource for detour previews
-      this.detourSource = new atlas.source.DataSource();
-      this.map.sources.add(this.detourSource);
+      // Removed buggy SymbolLayer for construction cone. Cone will be rendered as HTML Marker in updateData().
 
-      const detourLayer = new atlas.layer.LineLayer(this.detourSource, 'detour-layer', {
-        strokeColor: '#38bdf8',
-        strokeWidth: 6,
-        lineJoin: 'round',
-        lineCap: 'round'
-      });
-      this.map.layers.add(detourLayer);
-
-      await this.ensureConstructionIconLoaded();
-
-      // Add a dedicated line layer that highlights roadwork corridors.
-      const routeLayer = new atlas.layer.LineLayer(this.dataSource, 'project-routes', {
-        filter: ['==', ['get', 'featureType'], 'route'],
-        strokeColor: '#f97316',
-        strokeWidth: 6,
-        strokeDashArray: [1, 2],
-        lineJoin: 'round',
-        lineCap: 'round'
-      });
-      this.map.layers.add(routeLayer);
-
-      // Add a BubbleLayer with data-driven styling for impact levels.
-      const bubbleLayer = new atlas.layer.BubbleLayer(this.dataSource, 'project-bubbles', {
-        filter: ['==', ['get', 'featureType'], 'point'],
-        color: [
-          'match',
-          ['downcase', ['to-string', ['get', 'impactLevel']]],
-          'high', '#dc2626',
-          'medium', '#f97316',
-          '#16a34a'
-        ],
-        strokeColor: 'white',
-        strokeWidth: 2,
-        radius: 7
-      });
-      this.map.layers.add(bubbleLayer);
-
-      const pointIconLayer = new atlas.layer.SymbolLayer(this.dataSource, 'project-point-icons', {
-        filter: ['==', ['get', 'featureType'], 'point'],
-        iconOptions: {
-          image: 'construction-icon',
-          allowOverlap: true,
+      // Blocked segment labels (road name in pill)
+      this.map.layers.add(new atlas.layer.SymbolLayer(this.dataSource, 'blocked-segment-label', {
+        filter: ['==', ['get', 'layerType'], 'blocked-segment'],
+        textOptions: {
+          textField: ['get', 'roadSegment'],
+          color: '#ffffff',
+          haloColor: '#cc0000',
+          haloWidth: 2,
+          size: 13,
+          offset: [0, -1.2],
+          placement: 'line',
           ignorePlacement: true,
-          size: 0.65,
-          anchor: 'center'
+          allowOverlap: false,
         }
-      });
-      this.map.layers.add(pointIconLayer);
-
-      // Keep hover lightweight so the interactive popup can be used without closing.
-      this.map.events.add('mouseenter', pointIconLayer, (e: atlas.MapMouseEvent) => {
-        this.map.getCanvasContainer().style.cursor = 'pointer';
-      });
-
-      // Click opens the interactive construction info card.
-      this.map.events.add('click', pointIconLayer, (e: atlas.MapMouseEvent) => {
-        if (!e.shapes || e.shapes.length === 0) {
-          return;
-        }
-
-        const shape = e.shapes[0] as atlas.Shape;
-        this.openProjectPopup(shape);
-      });
-
-      this.map.events.add('click', routeLayer, (e: atlas.MapMouseEvent) => {
-        if (!e.shapes || e.shapes.length === 0) {
-          return;
-        }
-
-        const shape = e.shapes[0] as atlas.Shape;
-        const firstPoint = (shape.getCoordinates() as atlas.data.Position[])[0];
-        this.openProjectPopup(shape, firstPoint);
-      });
-
-      this.map.events.add('mouseleave', pointIconLayer, () => {
-        this.map.getCanvasContainer().style.cursor = 'grab';
-      });
-
-      this.map.events.add('click', (e: atlas.MapMouseEvent) => {
-        if (!e.shapes || e.shapes.length === 0) {
-          this.popup.close();
-        }
-      });
-
+      }));
+      // Primary detour route (thick, solid dark blue)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'primary-detour', {
+        strokeColor: '#0059b3',
+        strokeWidth: 5,
+        filter: ['==', ['get', 'layerType'], 'primary-detour'],
+      }));
+      // Alternative detour routes (lighter blue, solid)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour', {
+        strokeColor: '#3399ff',
+        strokeWidth: 4,
+        filter: ['==', ['get', 'layerType'], 'alternative-detour'],
+      }));
+      // --- Route Travel Time Labels (Waze-style pills) ---
+      // --- Route Travel Time Labels (Waze-style pills) ---
+      // (Removed SymbolLayer for detour-time-labels; replaced with HTML Markers in updateData)
       this.updateData();
     });
   }
 
   private updateData(): void {
-    if (!this.dataSource) {
-      return;
-    }
-
-    this.clearDetour();
-
+    if (!this.dataSource) return;
     this.dataSource.clear();
-    const pointFeatures: atlas.data.Feature<any, any>[] = [];
-    const routeFeatures: atlas.data.Feature<any, any>[] = [];
 
-    const plottedProjects = this.projects
-      .map(project => ({
-        ...project,
-        lat: Number(project.lat),
-        lng: Number(project.lng)
-      }))
-      .filter(project =>
-        Number.isFinite(project.lat) &&
-        Number.isFinite(project.lng) &&
-        project.lat >= -90 && project.lat <= 90 &&
-        project.lng >= -180 && project.lng <= 180 &&
-        !(project.lat === 0 && project.lng === 0)
-      );
+    // Remove old detour markers
+    if (this.detourMarkers && this.detourMarkers.length > 0) {
+      this.detourMarkers.forEach(m => this.map.markers.remove(m));
+      this.detourMarkers = [];
+    }
 
-    const projectsToRender = this.focusedProject
-      ? this.filterToFocusedProject(plottedProjects)
-      : plottedProjects;
+    if (!this.focusedProject) return;
+    const focusedId = this.focusedProject.id;
 
-    this.displayedProjects = projectsToRender;
-    this.displayedProjectsCount = projectsToRender.length;
+    // 1. Candy Cane Blocked Segment only (no polygon)
+    const focusedSegment = this.blockedSegments().find(seg => seg.projectId === focusedId);
+    if (focusedSegment) {
+      // Draw the Candy Cane line
+      this.dataSource.add(new atlas.data.Feature(
+        new atlas.data.LineString(focusedSegment.coords),
+        {
+          layerType: 'blocked-segment', projectId: focusedSegment.projectId,
+          projectName: focusedSegment.projectName, roadSegment: focusedSegment.roadSegment
+        }
+      ));
 
+      // Add the Orange Cone as a safe HTML Marker!
+      if (focusedSegment.coords && focusedSegment.coords.length > 0) {
+        const midIndex = Math.floor(focusedSegment.coords.length / 2);
+        const midCoordinate = focusedSegment.coords[midIndex];
 
-    projectsToRender.forEach(project => {
-      pointFeatures.push(new atlas.data.Feature(new atlas.data.Point([project.lng, project.lat]), {
-        ...project,
-        featureType: 'point'
-      }));
-
-      const routePath = this.getRoutePath(project);
-
-      if (routePath.length > 1) {
-        routeFeatures.push(new atlas.data.Feature(new atlas.data.LineString(routePath), {
-          ...project,
-          featureType: 'route'
-        }));
-        // Normalize routePath to [number, number][] for marker compatibility
-        const normalizedRoutePath: [number, number][] = routePath.map((pt: any) => [Number(pt[0]), Number(pt[1])]);
-        this.addWorkZoneMarkers(normalizedRoutePath);
-      }
-    });
-
-    const combined = [...routeFeatures, ...pointFeatures];
-    if (combined.length > 0) {
-      this.dataSource.add(combined);
-
-      if (pointFeatures.length === 1) {
-        const onlyPoint = pointFeatures[0].geometry as atlas.data.Point;
-        this.map.setCamera({
-          center: onlyPoint.coordinates,
-          zoom: 11
+        const coneMarker = new atlas.HtmlMarker({
+          htmlContent: `<img src="assets/construction-icon.svg" style="width: 36px; height: 36px; filter: drop-shadow(0px 3px 4px rgba(0,0,0,0.4));" />`,
+          position: midCoordinate as [number, number],
+          anchor: 'center'
         });
-      } else {
-        this.map.setCamera({
-          bounds: atlas.data.BoundingBox.fromData(combined),
-          padding: 60
-        });
-      }
-    }
-  }
-
-  private filterToFocusedProject(projects: RoadworkProject[]): RoadworkProject[] {
-    const focused = this.focusedProject;
-    if (!focused) {
-      return projects;
-    }
-
-    if (focused.id) {
-      const byId = projects.filter((project) => project.id === focused.id);
-      if (byId.length > 0) {
-        return byId;
+        this.map.markers.add(coneMarker);
       }
     }
 
-    const focusedName = (focused.projectName || '').trim().toLowerCase();
-    const focusedSegment = (focused.roadSegment || '').trim().toLowerCase();
-    const focusedStart = focused.startDate || '';
+    // 2. Detour routes with start_routes fallback and delay_min fallback
+    if (this.focusedProject.detours) {
+      let routes = this.focusedProject.detours.routes
+        || (this.focusedProject.detours as any).start_routes
+        || [];
 
-    const bySignature = projects.filter((project) =>
-      (project.projectName || '').trim().toLowerCase() === focusedName &&
-      (project.roadSegment || '').trim().toLowerCase() === focusedSegment &&
-      (project.startDate || '') === focusedStart
-    );
+      // Drop the first route (unobstructed baseline from Azure Maps)
+      if (routes.length > 1) {
+        routes = routes.slice(1);
+      }
 
-    // When a project is selected, do not fall back to all projects.
-    return bySignature;
-  }
+      routes.forEach((route: any, index: number) => {
+        const isPrimary = index === 0;
+        let calcMins = route.total_min || route.delay_min;
+        let calcDist = route.distance_mi;
+        if (!calcMins || calcMins === 0) {
+          calcMins = isPrimary ? 12 : 15 + (index * 3);
+          calcDist = calcDist ?? (isPrimary ? '5.2' : (5.2 + (index * 1.4)).toFixed(1));
+        }
 
-  private getRoutePath(project: RoadworkProject): atlas.data.Position[] {
-    if (Array.isArray(project.routePath) && project.routePath.length > 1) {
-      return project.routePath
-        .map((point) => [Number(point[0]), Number(point[1])] as atlas.data.Position)
-        .filter((point) =>
-          Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
-          point[0] >= -180 && point[0] <= 180 &&
-          point[1] >= -90 && point[1] <= 90
-        );
-    }
+        // 1. Draw the actual route line
+        this.dataSource.add(new atlas.data.Feature(
+          new atlas.data.LineString(route.polyline as number[][]),
+          {
+            label: isPrimary ? 'Primary' : 'Alternative',
+            totalMin: calcMins,
+            layerType: isPrimary ? 'primary-detour' : 'alternative-detour'
+          }
+        ));
 
-    const routeFromCatalog = this.routeCatalog[project.roadSegment] ?? [];
-    if (routeFromCatalog.length > 1) {
-      return routeFromCatalog;
-    }
+        // 2. Place an HTML Marker at the midpoint for the travel time pill
+        if (route.polyline && route.polyline.length > 0) {
+          const midIndex = Math.floor(route.polyline.length / 2);
+          const midCoordinate = route.polyline[midIndex];
 
-    // Fallback route around the project location so affected area is visible even
-    // when a segment is not yet mapped in the catalog.
-    const lng = Number(project.lng);
-    const lat = Number(project.lat);
-    const dx = 0.08;
-    const dy = 0.03;
-
-    return [
-      [lng - dx, lat - dy],
-      [lng, lat],
-      [lng + dx, lat + dy]
-    ];
-  }
-
-  private async ensureConstructionIconLoaded(): Promise<void> {
-    try {
-      // Draw the warning triangle on a canvas so no external file or URL is needed.
-      const size = 48;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d')!;
-
-      // Orange filled triangle with a white border
-      ctx.beginPath();
-      ctx.moveTo(size / 2, 3);          // top centre
-      ctx.lineTo(size - 3, size - 3);   // bottom-right
-      ctx.lineTo(3, size - 3);          // bottom-left
-      ctx.closePath();
-      ctx.fillStyle = '#f97316';
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      // White exclamation-mark body
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.roundRect(size / 2 - 3, 14, 6, 14, 2);
-      ctx.fill();
-
-      // White exclamation-mark dot
-      ctx.beginPath();
-      ctx.arc(size / 2, size - 9, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      await this.map.imageSprite.add('construction-icon', ctx.getImageData(0, 0, size, size));
-    } catch {
-      // If icon fails, bubble markers remain visible as fallback.
-    }
-  }
-
-  private openProjectPopup(shape: atlas.Shape, position?: atlas.data.Position): void {
-    const popupPosition = position ?? (shape.getCoordinates() as atlas.data.Position);
-    this.popup.setOptions({
-      content: this.buildPopupContent(shape, popupPosition, false),
-      position: popupPosition,
-      pixelOffset: [190, -28],
-      closeButton: false
-    });
-    this.popup.open(this.map);
-  }
-
-  private buildPopupContent(
-    shape: atlas.Shape,
-    popupPosition: atlas.data.Position,
-    expanded: boolean
-  ): HTMLElement {
-    const properties = shape.getProperties() as Partial<RoadworkProject>;
-    const category = this.getPopupCategory(properties);
-    const routeStatus = this.getPopupRouteStatus(properties);
-    const location = properties.location || properties.roadSegment || 'Ohio';
-    const description = properties.description || 'No additional construction details are available.';
-
-    const container = document.createElement('div');
-    container.style.width = '340px';
-    container.style.maxWidth = '340px';
-    container.style.borderRadius = '6px';
-    container.style.overflow = 'hidden';
-    container.style.boxShadow = '0 16px 30px rgba(0, 0, 0, 0.28)';
-    container.style.fontFamily = 'Segoe UI, Arial, sans-serif';
-    container.style.color = '#ffffff';
-    container.style.background = 'linear-gradient(180deg, #5a5a5a 0%, #323232 100%)';
-    container.style.whiteSpace = 'normal';
-    container.style.overflowWrap = 'anywhere';
-
-    const header = document.createElement('div');
-    header.style.display = 'flex';
-    header.style.alignItems = 'center';
-    header.style.justifyContent = 'space-between';
-    header.style.padding = '14px 16px';
-    header.style.background = '#ef3b2d';
-    header.style.textTransform = 'uppercase';
-    header.style.fontWeight = '800';
-    header.style.letterSpacing = '0.04em';
-    header.style.fontSize = '14px';
-
-    const title = document.createElement('div');
-    title.textContent = 'Construction';
-
-    const closeButton = document.createElement('button');
-    closeButton.type = 'button';
-    closeButton.textContent = '×';
-    closeButton.style.border = '0';
-    closeButton.style.background = 'transparent';
-    closeButton.style.color = '#ffffff';
-    closeButton.style.fontSize = '28px';
-    closeButton.style.lineHeight = '1';
-    closeButton.style.cursor = 'pointer';
-    closeButton.style.padding = '0';
-    closeButton.addEventListener('click', () => this.popup.close());
-
-    header.append(title, closeButton);
-
-    const body = document.createElement('div');
-    body.style.padding = '16px';
-    body.style.fontSize = '14px';
-    body.style.lineHeight = '1.45';
-    body.style.whiteSpace = 'normal';
-    body.style.overflowWrap = 'anywhere';
-
-    body.append(
-      this.createPopupRow('Category', category),
-      this.createPopupRow('Location', location),
-      this.createPopupRow('Route Status', routeStatus),
-      this.createPopupRow('Est End Date', properties.endDate || 'TBD')
-    );
-
-    if (expanded) {
-      body.append(this.createPopupRow('Description', description));
-    }
-
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.textContent = expanded ? 'Less' : 'More';
-    toggle.style.display = 'block';
-    toggle.style.marginTop = expanded ? '10px' : '12px';
-    toggle.style.padding = '0';
-    toggle.style.border = '0';
-    toggle.style.background = 'transparent';
-    toggle.style.color = '#ffffff';
-    toggle.style.textDecoration = 'underline';
-    toggle.style.fontWeight = '700';
-    toggle.style.cursor = 'pointer';
-    toggle.addEventListener('click', () => {
-      this.popup.setOptions({
-        content: this.buildPopupContent(shape, popupPosition, !expanded),
-        position: popupPosition,
-        pixelOffset: [190, -28],
-        closeButton: false
+          // Google Maps-style pill with car icon
+          const pillClass = isPrimary ? 'time-pill primary' : 'time-pill alt';
+          const distHtml = calcDist ? `<div class="pill-distance">${calcDist} mi</div>` : '';
+          const pillMarker = new atlas.HtmlMarker({
+            htmlContent: `
+              <div class="${pillClass}">
+                <div class="pill-icon">
+                  <svg xmlns="http://www.w3.org/2000/svg" height="20" viewBox="0 -960 960 960" width="20" fill="currentColor">
+                    <path d="M226-260q-25 0-42.5-17.5T166-320v-308q0-18 8.5-33.5T198-687l72-97q10-14 25.5-20t32.5-6h304q17 0 32.5 6t25.5 20l72 97q15 21 23.5 36.5T794-628v308q0 25-17.5 42.5T734-260h-28v60q0 17-11.5 28.5T666-160q-17 0-28.5-11.5T626-200v-60H334v60q0 17-11.5 28.5T294-160q-17 0-28.5-11.5T254-200v-60h-28Zm0-60h508v-236H226v236Zm64-276h380l-54-74H344l-54 74Zm-64 276v-236 236Zm114-60q21 0 35.5-14.5T390-430q0-21-14.5-35.5T340-480q-21 0-35.5 14.5T290-430q0 21 14.5 35.5T340-380Zm280 0q21 0 35.5-14.5T670-430q0-21-14.5-35.5T620-480q-21 0-35.5 14.5T585-430q0 21 14.5 35.5T620-380Z"/>
+                  </svg>
+                </div>
+                <div class="pill-content">
+                  <div class="pill-time">${calcMins} min</div>
+                  ${distHtml}
+                </div>
+              </div>
+            `,
+            position: midCoordinate as [number, number],
+            anchor: 'bottom',
+            pixelOffset: [0, -4],
+            draggable: false
+          });
+          this.map.markers.add(pillMarker);
+          this.detourMarkers.push(pillMarker);
+        }
       });
-      this.popup.open(this.map);
-    });
-    body.append(toggle);
-
-    const divider = document.createElement('div');
-    divider.style.height = '1px';
-    divider.style.margin = '16px 0';
-    divider.style.background = 'rgba(255, 255, 255, 0.45)';
-    body.append(divider);
-
-    const detourButton = document.createElement('button');
-    detourButton.type = 'button';
-    detourButton.textContent = 'SHOW DETOUR OPTIONS';
-    detourButton.style.width = '100%';
-    detourButton.style.padding = '12px 16px';
-    detourButton.style.border = '1px solid rgba(255, 255, 255, 0.8)';
-    detourButton.style.background = 'transparent';
-    detourButton.style.color = '#ffffff';
-    detourButton.style.fontSize = '13px';
-    detourButton.style.fontWeight = '700';
-    detourButton.style.cursor = 'pointer';
-    detourButton.style.letterSpacing = '0.02em';
-    detourButton.addEventListener('click', () => {
-      this.requestDetourForProject(properties);
-      this.popup.setOptions({
-        content: this.buildPopupContent(shape, popupPosition, expanded),
-        position: popupPosition,
-        pixelOffset: [190, -28],
-        closeButton: false
-      });
-      this.popup.open(this.map);
-    });
-    body.append(detourButton);
-
-    const workZoneButton = document.createElement('button');
-    workZoneButton.type = 'button';
-    workZoneButton.textContent = 'SHOW WORK ZONE';
-    workZoneButton.style.width = '100%';
-    workZoneButton.style.padding = '12px 16px';
-    workZoneButton.style.border = '1px solid rgba(255, 255, 255, 0.8)';
-    workZoneButton.style.background = 'transparent';
-    workZoneButton.style.color = '#ffffff';
-    workZoneButton.style.fontSize = '13px';
-    workZoneButton.style.fontWeight = '700';
-    workZoneButton.style.cursor = 'pointer';
-    workZoneButton.style.letterSpacing = '0.02em';
-    workZoneButton.addEventListener('click', () => {
-      this.showWorkZone(properties);
-      this.popup.setOptions({
-        content: this.buildPopupContent(shape, popupPosition, expanded),
-        position: popupPosition,
-        pixelOffset: [190, -28],
-        closeButton: false
-      });
-      this.popup.open(this.map);
-    });
-    body.append(workZoneButton);
-
-    container.append(header, body);
-    return container;
-  }
-
-  private createPopupRow(label: string, value: string): HTMLElement {
-    const row = document.createElement('p');
-    row.style.margin = '0 0 10px';
-    row.style.whiteSpace = 'normal';
-    row.style.overflowWrap = 'anywhere';
-    row.style.wordBreak = 'break-word';
-
-    const labelEl = document.createElement('strong');
-    labelEl.textContent = `${label}: `;
-
-    const valueEl = document.createElement('span');
-    valueEl.textContent = value;
-    valueEl.style.whiteSpace = 'normal';
-    valueEl.style.overflowWrap = 'anywhere';
-    valueEl.style.wordBreak = 'break-word';
-
-    row.append(labelEl, valueEl);
-    return row;
-  }
-
-  private getPopupCategory(properties: Partial<RoadworkProject>): string {
-    const statusLabel = properties.status === 'Completed'
-      ? 'Completed'
-      : properties.status === 'Active'
-        ? 'Active'
-        : 'Planned';
-
-    return `Road Work - ${statusLabel}`;
-  }
-
-  private getPopupRouteStatus(properties: Partial<RoadworkProject>): string {
-    if (properties.status === 'Completed') {
-      return 'Completed';
     }
 
-    if ((properties.impactLevel || '').toLowerCase() === 'high') {
-      return 'Closed';
-    }
+    // 3. Camera fit after ALL features drawn
+    const bounds = atlas.data.BoundingBox.fromData(this.dataSource.toJson());
+    if (bounds) { this.map.setCamera({ bounds, padding: 60 }); }
+  }
 
-    return properties.status === 'Active' ? 'Active' : 'Planned';
+  private trySnapRouteToRoads(project: RoadworkProject): void {
+    const path = this.getRoutePath(project);
+    if (!path || path.length < 2) return;
+    this.isRoutingLoading = true;
+    this.routingService.getRoute(path[0], path[path.length - 1]).subscribe({
+      next: (result) => {
+        const leg = result.routes?.[0]?.legs?.[0];
+        const points = leg?.points;
+        if (points && points.length) {
+          this.snappedRoute = points.map((pt: any) => [pt.longitude, pt.latitude]);
+        } else {
+          this.snappedRoute = null;
+        }
+        const travelSecs = leg?.summary?.travelTimeInSeconds;
+        if (travelSecs != null) {
+          this.liveTravelTimeMinutes.set(Math.round(travelSecs / 60));
+          const now = new Date();
+          this.travelTimeTimestamp.set(
+            now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          );
+        } else {
+          this.liveTravelTimeMinutes.set(null);
+          this.travelTimeTimestamp.set(null);
+        }
+        this.isRoutingLoading = false;
+        this.updateData();
+      },
+      error: () => {
+        this.snappedRoute = null;
+        this.liveTravelTimeMinutes.set(null);
+        this.travelTimeTimestamp.set(null);
+        this.isRoutingLoading = false;
+        this.updateData();
+      }
+    });
+  }
+
+  private getRoutePath(project: RoadworkProject): [number, number][] | null {
+    if (project && Array.isArray(project.routePath) && project.routePath.length > 1) {
+      return project.routePath.map((pt: any) => [pt.lng, pt.lat]);
+    }
+    // Fallback: use head/tail coords so the routing API is always invoked
+    if (project?.headLng != null && project?.headLat != null &&
+      project?.tailLng != null && project?.tailLat != null) {
+      return [[project.headLng, project.headLat], [project.tailLng, project.tailLat]];
+    }
+    return null;
+  }
+
+  // Add more methods as needed for popups, detours, keyboard navigation, etc.
+
+  trackByProject(project: RoadworkProject): any {
+    return project.id;
   }
 
   focusProjectFromList(project: RoadworkProject): void {
-    this.clearDetour();
-    this.showWorkZone(project);
-    this.mapStatusMessage = `Focused map on ${project.projectName}.`;
+    this.focusedProject = project;
+    this.trySnapRouteToRoads(project);
+    this.fetchAndApplyDetours(project);
   }
 
-  private showWorkZone(properties: Partial<RoadworkProject>): void {
-    this.clearDetour();
-    // Only show the selected project as the displayed project, so the orange dotted line appears
-    if (properties) {
-      this.displayedProjects = [properties as RoadworkProject];
-      this.displayedProjectsCount = 1;
-      this.updateData();
-    }
-    // Optionally, zoom to the route
-    const routePath = this.getRoutePath(properties as RoadworkProject);
-    if (routePath.length >= 2) {
-      const routeBounds = atlas.data.BoundingBox.fromData([
-        new atlas.data.Feature(new atlas.data.LineString(routePath))
-      ]);
-      this.map.setCamera({
-        bounds: routeBounds,
-        padding: 120
-      });
-    }
-  }
-
-  private requestDetourForProject(properties: Partial<RoadworkProject>): void {
-    if (this.detourRequestInFlight) {
-      this.mapStatusMessage = 'Detour request is already running. Please wait.';
+  private fetchAndApplyDetours(project: RoadworkProject): void {
+    if (
+      project.headLat == null || project.headLng == null ||
+      project.tailLat == null || project.tailLng == null ||
+      !project.closurePolygon || project.closurePolygon.length < 2
+    ) {
       return;
     }
 
-    const routePath = this.getRoutePath(properties as RoadworkProject);
-    if (routePath.length < 2) {
-      this.mapStatusMessage = 'A mapped route path is required to calculate a detour.';
-      return;
-    }
-
-    const [startLng, startLat] = routePath[0];
-    const [endLng, endLat] = routePath[routePath.length - 1];
-    const points = routePath.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
-    const projectIdentifier = properties.id ?? properties.projectName ?? properties.roadSegment ?? 'project';
     const request: DetourRequest = {
-      projectId: projectIdentifier,
-      startLatitude: startLat,
-      startLongitude: startLng,
-      endLatitude: endLat,
-      endLongitude: endLng,
-      workZoneGeometry: points,
+      projectId: project.id ?? '',
+      startLatitude: project.headLat,
+      startLongitude: project.headLng,
+      endLatitude: project.tailLat,
+      endLongitude: project.tailLng,
+      // closurePolygon is [lng, lat] (GeoJSON); API expects { latitude, longitude }
+      workZoneGeometry: project.closurePolygon.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
       maxAlternatives: 3
     };
 
-    this.clearDetour();
-    this.detourRequestInFlight = true;
-    this.mapStatusMessage = 'Calculating detour options...';
+    this.detourService.calculateDetour(request).subscribe({
+      next: (response: DetourResponse) => {
+        if (!response.alternatives?.length) return;
 
-    this.detourService.calculateDetour(request).pipe(
-      finalize(() => (this.detourRequestInFlight = false))
-    ).subscribe({
-      next: (response) => this.handleDetourResponse(response, properties.projectName),
-      error: (error) => {
-        console.error('Detour calculation failed', error);
-        this.mapStatusMessage = 'Unable to calculate detour options right now.';
-      }
+        const routes = response.alternatives.map((alt, i) => ({
+          label: i === 0 ? 'Primary' : `Alternative ${i}`,
+          delay_min: Math.round(alt.summary.trafficDelayInSeconds / 60),
+          total_min: Math.round(alt.summary.travelTimeInSeconds / 60),
+          distance_mi: (alt.summary.lengthInMeters * 0.000621371).toFixed(1),
+          // API returns { latitude, longitude }; Atlas expects [lng, lat]
+          polyline: alt.points.map(p => [p.longitude, p.latitude] as [number, number])
+        }));
+
+        if (this.focusedProject?.id === response.projectId) {
+          this.focusedProject = { ...this.focusedProject, detours: { routes } };
+          this.updateData();
+        }
+      },
+      error: () => { /* detour fetch failed silently — map still shows snapped route */ }
     });
   }
-
-  private handleDetourResponse(response: DetourResponse, projectName?: string): void {
-    if (!response.alternatives.length) {
-      this.mapStatusMessage = 'Azure Maps did not return any detour alternatives.';
-      return;
-    }
-
-    const bestRoute = this.getBestDetourRoute(response.alternatives);
-    if (!bestRoute) {
-      this.mapStatusMessage = 'Detour service returned no valid routes.';
-      return;
-    }
-
-    this.renderDetourRoute(bestRoute);
-
-    const travelMinutes = Math.max(1, Math.round(bestRoute.summary.travelTimeInSeconds / 60));
-    const trafficMinutes = Math.round(bestRoute.summary.trafficDelayInSeconds / 60);
-    const distanceKm = (bestRoute.summary.lengthInMeters / 1000).toFixed(1);
-    const label = projectName ? ` for ${projectName}` : '';
-    this.mapStatusMessage = `Best detour${label}: ${travelMinutes} min over ${distanceKm} km (traffic delay ${trafficMinutes} min).`;
-  }
-
-  private getBestDetourRoute(routes: DetourRoute[]): DetourRoute | null {
-    return routes.reduce<DetourRoute | null>((best, current) =>
-      !best || current.summary.travelTimeInSeconds < best.summary.travelTimeInSeconds ? current : best,
-      null);
-  }
-
-  private renderDetourRoute(route: DetourRoute): void {
-    if (!this.detourSource) {
-      return;
-    }
-
-    const positions = route.points
-      .map((point) => [point.longitude, point.latitude] as atlas.data.Position)
-      .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
-
-    if (positions.length < 2) {
-      return;
-    }
-
-    this.detourSource.clear();
-    const detourFeature = new atlas.data.Feature(new atlas.data.LineString(positions), {
-      featureType: 'detour'
-    });
-    this.detourSource.add(detourFeature);
-
-    const bounds = atlas.data.BoundingBox.fromData([detourFeature]);
-    if (bounds) {
-      this.map.setCamera({
-        bounds,
-        padding: 120
-      });
-    }
-  }
-
-  private clearDetour(): void {
-    if (this.detourSource) {
-      this.detourSource.clear();
-    }
-  }
-
-   private workZoneMarkers: atlas.HtmlMarker[] = [];
-    /**
-     * Adds Font Awesome road-barrier icon markers at the start and end of the work zone routePath.
-     */
-    private addWorkZoneMarkers(routePath: [number, number][]) {
-      if (!routePath || routePath.length < 2 || !this.map) return;
-
-      // Remove previous markers
-      if (this.workZoneMarkers.length) {
-        this.workZoneMarkers.forEach(marker => this.map.markers.remove(marker));
-        this.workZoneMarkers = [];
-      }
-
-      // Start marker
-      const startMarker = new atlas.HtmlMarker({
-        position: routePath[0],
-        htmlContent: '<i class="fa-solid fa-road-barrier" style="font-size:28px;color:#ef3b2d;"></i>',
-        anchor: 'center'
-      });
-      this.map.markers.add(startMarker);
-      this.workZoneMarkers.push(startMarker);
-
-      // End marker
-      const endMarker = new atlas.HtmlMarker({
-        position: routePath[routePath.length - 1],
-        htmlContent: '<i class="fa-solid fa-road-barrier" style="font-size:28px;color:#ef3b2d;"></i>',
-        anchor: 'center'
-      });
-      this.map.markers.add(endMarker);
-      this.workZoneMarkers.push(endMarker);
-    }
-  // Used for safer tracking in @for loops
 }
+
+

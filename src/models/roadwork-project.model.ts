@@ -2,6 +2,17 @@ export interface WorkZoneLine {
   Polyline: [number, number][];
 }
 
+export interface DetourRoute {
+  label: string;
+  delay_min: number;
+  total_min: number;
+  polyline: [number, number][];
+}
+
+export interface ImpactDetours {
+  routes?: DetourRoute[];
+}
+
 export interface RoadworkProject {
   id?: string;
   projectName: string;
@@ -27,6 +38,8 @@ export interface RoadworkProject {
   impactSummary?: string;
   publicNotice?: string;
   workZoneLines?: WorkZoneLine[];
+  detours?: ImpactDetours;
+  closurePolygon?: [number, number][];
 }
 
 export interface ImpactBrief {

@@ -79,6 +79,9 @@ public sealed class AzureMapsRoutingService
 
         return response.Routes
             .Where(route => route.Legs != null && route.Legs.Any() && (route.Legs.First().Points?.Any() ?? false))
+            .Where(route => !route.Legs!.First().Points!.Any(p =>
+                p.Latitude >= minLat && p.Latitude <= maxLat &&
+                p.Longitude >= minLon && p.Longitude <= maxLon))
             .Select(route => new AzureDetourRoute(
                 route.Summary ?? new AzureRouteSummary(0, 0, 0),
                 route.Legs!.First().Points ?? Array.Empty<AzureRoutePoint>()))

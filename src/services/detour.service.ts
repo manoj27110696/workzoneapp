@@ -6,7 +6,7 @@ import { DetourRequest, DetourResponse } from '../models/detour.model';
 
 @Injectable({ providedIn: 'root' })
 export class DetourService {
-    private readonly endpoint = `${environment.apiBaseUrl}/projects/segments/detours`;
+    private readonly endpoint = `${environment.apiBaseUrl}/api/projects/segments/detours`;
 
     constructor(private readonly http: HttpClient) { }
 

@@ -34,7 +34,8 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   impact_summary TEXT NULL,
                   public_notice TEXT NULL,
                   detours_json TEXT NULL,
-                  closure_polygon_json TEXT NULL
+                  closure_polygon_json TEXT NULL,
+                  route_path_json TEXT NULL
               );
               """
             : """
@@ -61,7 +62,8 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   impact_summary text NULL,
                   public_notice text NULL,
                   detours_json text NULL,
-                  closure_polygon_json text NULL
+                  closure_polygon_json text NULL,
+                  route_path_json text NULL
               );
               """;
 
@@ -74,11 +76,13 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
         {
             try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN detours_json TEXT NULL;"); } catch { /* column already exists */ }
             try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN closure_polygon_json TEXT NULL;"); } catch { /* column already exists */ }
+            try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN route_path_json TEXT NULL;"); } catch { /* column already exists */ }
         }
         else
         {
             await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN IF NOT EXISTS detours_json text NULL;");
             await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN IF NOT EXISTS closure_polygon_json text NULL;");
+            await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN IF NOT EXISTS route_path_json text NULL;");
         }
     }
 
@@ -106,7 +110,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                congestion_windows_json AS CongestionWindowsJson,
                                detour_suggestions_json AS DetourSuggestionsJson,
                                impact_summary AS ImpactSummary,
-                               public_notice AS PublicNotice
+                               public_notice AS PublicNotice,
+                               detours_json AS DetoursJson,
+                               closure_polygon_json AS ClosurePolygonJson,
+                               route_path_json AS RoutePathJson
                            FROM roadwork_projects
                            ORDER BY created_at DESC;
                            """;
@@ -141,7 +148,10 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                congestion_windows_json AS CongestionWindowsJson,
                                detour_suggestions_json AS DetourSuggestionsJson,
                                impact_summary AS ImpactSummary,
-                               public_notice AS PublicNotice
+                               public_notice AS PublicNotice,
+                               detours_json AS DetoursJson,
+                               closure_polygon_json AS ClosurePolygonJson,
+                               route_path_json AS RoutePathJson
                            FROM roadwork_projects
                            WHERE id = @Id
                            LIMIT 1;
@@ -184,7 +194,8 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                impact_summary,
                                public_notice,
                                detours_json,
-                               closure_polygon_json
+                               closure_polygon_json,
+                               route_path_json
                            ) VALUES (
                                @Id,
                                @ProjectName,
@@ -208,7 +219,8 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                @ImpactSummary,
                                @PublicNotice,
                                @DetoursJson,
-                               @ClosurePolygonJson
+                               @ClosurePolygonJson,
+                               @RoutePathJson
                            );
                            """;
 
@@ -245,7 +257,8 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                impact_summary = @ImpactSummary,
                                public_notice = @PublicNotice,
                                detours_json = @DetoursJson,
-                               closure_polygon_json = @ClosurePolygonJson
+                               closure_polygon_json = @ClosurePolygonJson,
+                               route_path_json = @RoutePathJson
                            WHERE id = @Id;
                            """;
 
@@ -297,6 +310,7 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
         parameters.Add("PublicNotice", request.PublicNotice);
         parameters.Add("DetoursJson", request.Detours is not null ? JsonSerializer.Serialize(request.Detours) : null);
         parameters.Add("ClosurePolygonJson", request.ClosurePolygon is not null ? JsonSerializer.Serialize(request.ClosurePolygon) : null);
+        parameters.Add("RoutePathJson", request.RoutePath is not null ? JsonSerializer.Serialize(request.RoutePath) : null);
         return parameters;
     }
 
@@ -308,6 +322,9 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
         var closurePolygon = string.IsNullOrWhiteSpace(row.ClosurePolygonJson)
             ? null
             : JsonSerializer.Deserialize<IReadOnlyList<double[]>>(row.ClosurePolygonJson);
+        var routePath = string.IsNullOrWhiteSpace(row.RoutePathJson)
+            ? null
+            : JsonSerializer.Deserialize<IReadOnlyList<double[]>>(row.RoutePathJson);
 
         return new RoadworkProjectDto(
             row.Id,
@@ -332,7 +349,8 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
             row.ImpactSummary,
             row.PublicNotice,
             detours,
-            closurePolygon);
+            closurePolygon,
+            routePath);
     }
 
     private static IReadOnlyList<string> DeserializeList(string? json)

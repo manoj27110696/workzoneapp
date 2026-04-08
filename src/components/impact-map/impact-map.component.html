@@ -5,13 +5,20 @@
     <span class="legend-dot medium"></span> Medium Impact &nbsp;
     <span class="legend-dot low"></span> Low Impact
   </div>
-  <p class="sr-only" id="map-instructions">Use the keyboard project list below the map to focus a work zone without using the mouse.</p>
-  <div #mapContainer class="azure-map" tabindex="0" role="img" aria-labelledby="impact-map-title" aria-describedby="map-instructions"></div>
-  @if (displayedProjects.length) {
+  <p class="sr-only" id="map-instructions">Use the keyboard project list below the map to focus a work zone without
+    using the mouse.</p>
+  <div #mapContainer class="azure-map" tabindex="0" role="img" aria-labelledby="impact-map-title"
+    aria-describedby="map-instructions"></div>
+  @if (liveTravelTimeMinutes() !== null) {
+  <div class="map-travel-time" role="status" aria-live="polite">
+    ~{{ liveTravelTimeMinutes() }} min travel time &bull; Live as of {{ travelTimeTimestamp() }}
+  </div>
+  }
+  @if (displayedProjects().length) {
   <div class="map-keyboard-list" aria-labelledby="map-project-list-title">
     <h3 id="map-project-list-title">Keyboard project list</h3>
     <div class="map-project-buttons">
-      @for (project of displayedProjects; track trackByProject(project)) {
+      @for (project of displayedProjects(); track trackByProject(project)) {
       <button type="button" class="map-project-button" (click)="focusProjectFromList(project)">
         {{ project.projectName }}
       </button>
@@ -19,8 +26,19 @@
     </div>
   </div>
   }
-  <div class="sr-only" aria-live="polite">{{ mapStatusMessage }}</div>
-  @if (!displayedProjectsCount) {
+  <div class="sr-only" aria-live="polite">{{ mapStatusMessage() }}</div>
+  @if (!displayedProjectsCount()) {
   <div class="map-empty" role="status">No projects with coordinates to display.</div>
   }
+  <div class="map-bottom-legend" aria-label="Route color legend">
+    <div class="legend-item">
+      <span class="legend-line candy-cane"></span> Closed Road
+    </div>
+    <div class="legend-item">
+      <span class="legend-line primary-detour"></span> Primary Detour
+    </div>
+    <div class="legend-item">
+      <span class="legend-line alt-detour"></span> Alternative Detours
+    </div>
+  </div>
 </section>

@@ -1,4 +1,4 @@
-:host {
+﻿:host {
   display: block;
   flex: 1 1 auto;
   min-height: 0;
@@ -10,6 +10,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  background: #f8f9fa;
 }
 
 .map-legend {
@@ -49,12 +50,6 @@
   }
 }
 
-// .leaflet-map {
-//   height: 400px;
-//   width: 100%;
-// }
-
-/* Changed from .leaflet-map */
 .azure-map {
   position: absolute;
   inset: 0;
@@ -63,26 +58,106 @@
   background-color: #f0f6fb;
 }
 
-.map-empty {
+.map-travel-time {
   position: absolute;
-  top: 50%;
+  bottom: 8px;
   left: 50%;
-  transform: translate(-50%, -50%);
-  color: #6c757d;
-  font-size: 14px;
-  pointer-events: none;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 4px 12px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #c5dce8;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1a4f6e;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 }
 
-.map-keyboard-list {
-  /* Rendered as absolutely positioned overlay so it doesn't shrink the map canvas */
+.time-pill {
+  background-color: #ffffff;
+  color: #70757a;
+  padding: 6px 12px 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #dadce0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+  font-family: 'Roboto', 'Segoe UI', sans-serif;
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pill-content {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  align-items: flex-start;
+}
+
+.pill-time {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pill-distance {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.time-pill::after {
+  content: '';
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  border-top: 1px solid #c5dce8;
-  background: rgba(255, 255, 255, 0.94);
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 6px 6px 0;
+  border-style: solid;
+  border-color: #ffffff transparent transparent transparent;
+}
+
+.time-pill.primary {
+  background-color: #0f9d58;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  z-index: 10;
+}
+
+.time-pill.primary::after {
+  top: auto;
+  bottom: -8px;
+  border-color: #0f9d58 transparent transparent transparent;
+}
+
+.impact-map-container .map-wrapper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f8f9fa;
+}
+
+.impact-map-container .legend {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: #fffbe7;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   padding: 8px 12px;
   z-index: 10;
+  min-width: 180px;
+  font-size: 14px;
+  color: #222;
   max-height: 120px;
   overflow-y: auto;
 
@@ -111,5 +186,53 @@
 @media (max-width: 768px) {
   .azure-map {
     min-height: 320px;
+  }
+}
+
+.map-bottom-legend {
+  position: absolute;
+  bottom: 24px;
+  right: 16px;
+  z-index: 10;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #c5dce8;
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+  font-weight: 500;
+  color: #1f2a44;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-line {
+  display: inline-block;
+  width: 28px;
+  height: 6px;
+  border-radius: 3px;
+
+  &.candy-cane {
+    background: repeating-linear-gradient(45deg,
+        #ff8c00,
+        #ff8c00 4px,
+        #ffffff 4px,
+        #ffffff 8px);
+    border: 1px solid #1a0000;
+  }
+
+  &.primary-detour {
+    background: #0059b3;
+  }
+
+  &.alt-detour {
+    background: #3399ff;
   }
 }
