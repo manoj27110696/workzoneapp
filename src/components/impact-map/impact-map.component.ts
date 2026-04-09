@@ -549,13 +549,24 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       next: (response: DetourResponse) => {
         if (!response.alternatives?.length) return;
 
+        // Anchor each detour polyline to the actual work-zone endpoints so the
+        // route visually branches from the closure head and rejoins at the tail,
+        // bridging the 0.5-mile upstream/downstream offset gap.
+        const head: [number, number] = [project.headLng!, project.headLat!];
+        const tail: [number, number] = [project.tailLng!, project.tailLat!];
+
         const routes = response.alternatives.map((alt, i) => ({
           label: i === 0 ? 'Primary' : `Alternative ${i}`,
           delay_min: Math.round(alt.summary.trafficDelayInSeconds / 60),
           total_min: Math.round(alt.summary.travelTimeInSeconds / 60),
           distance_mi: (alt.summary.lengthInMeters * 0.000621371).toFixed(1),
-          // API returns { latitude, longitude }; Atlas expects [lng, lat]
-          polyline: alt.points.map(p => [p.longitude, p.latitude] as [number, number])
+          // Prepend closure head and append closure tail so the line connects
+          // directly to the blocked segment endpoints on the map.
+          polyline: [
+            head,
+            ...alt.points.map(p => [p.longitude, p.latitude] as [number, number]),
+            tail
+          ]
         }));
 
         if (this.focusedProject?.id === response.projectId) {
