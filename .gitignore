@@ -68,3 +68,11 @@ backend/*.db-*
 /.vs
 /Dev Session Notes
 /src/.vs
+.github/skills/winmd-api-search/scripts/cache-generator/bin/Debug/net8.0/CacheGenerator.deps.json
+.github/skills/winmd-api-search/scripts/cache-generator/bin/Debug/net8.0/CacheGenerator.dll
+.github/skills/winmd-api-search/scripts/cache-generator/bin/Debug/net8.0/CacheGenerator.pdb
+.github/skills/winmd-api-search/scripts/cache-generator/obj/Debug/net8.0/CacheGenerator.csproj.FileListAbsolute.txt
+.github/skills/winmd-api-search/scripts/cache-generator/bin/Debug/net8.0/CacheGenerator.exe
+.github/skills/winmd-api-search/scripts/cache-generator/bin/Debug/net8.0/CacheGenerator.runtimeconfig.json
+.github/skills/winmd-api-search/scripts/cache-generator/obj/Debug/net8.0/CacheGenerator.pdb
+.github/skills/winmd-api-search/scripts/cache-generator/obj/Debug/net8.0/refint/CacheGenerator.dll
