@@ -39,7 +39,9 @@
 
   @if (brief && !generating) {
   }
-  <div class="brief-document" id="brief-printable">
+  <div class="brief-document resizable-scrollable" id="brief-printable">
+    <!-- Resizer handle for manual resizing -->
+    <div class="impact-brief-resizer" title="Drag to resize"></div>
 
     @if (!overlayMode) {
     }

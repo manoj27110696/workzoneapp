@@ -44,8 +44,31 @@ public sealed class AzureMapsRoutingService
         var requestedAlternatives = Math.Max(request.MaxAlternatives, 3);
         var departAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
+        // Build an off-highway waypoint at the perpendicular midpoint of the blocked segment.
+        // This forces Azure Maps to route through a point that is physically off the road —
+        // so routes must diverge onto parallel streets rather than threading along the closed
+        // road near the endpoints.
+        //
+        // Offset is scaled to the segment length so downtown surface-street closures (short,
+        // dense grid) get a small nudge (~0.004°, ~1 block) while long highway segments get a
+        // wider clearance (capped at 0.010°).  This prevents over-pushing routes to the far
+        // side of the city on short urban closures.
+        string waypointSegment = "";
+        if (request.BlockedSegmentPoints is { Count: >= 2 })
+        {
+            double segLenDeg = SegmentLengthDeg(request.BlockedSegmentPoints);
+            // Scale: 0.004° minimum (1 city block), grows with segment, capped at 0.010°.
+            double waypointOffset = Math.Clamp(segLenDeg * 0.25, 0.004, 0.010);
+            var (wpLat, wpLng) = ComputePerpendicularWaypoint(request.BlockedSegmentPoints, offsetDeg: waypointOffset);
+            waypointSegment = $":{wpLat.ToString("0.######", CultureInfo.InvariantCulture)},{wpLng.ToString("0.######", CultureInfo.InvariantCulture)}";
+            _logger.LogInformation(
+                "DetourRoutes: perpendicular waypoint at ({WpLat},{WpLng}), offset={Offset:F4}° (segLen={SegLen:F4}°).",
+                wpLat, wpLng, waypointOffset, segLenDeg);
+        }
+
         var query = $"api-version=1.0" +
                     $"&query={request.StartLatitude.ToString("0.######", CultureInfo.InvariantCulture)},{request.StartLongitude.ToString("0.######", CultureInfo.InvariantCulture)}" +
+                    waypointSegment +
                     $":{request.EndLatitude.ToString("0.######", CultureInfo.InvariantCulture)},{request.EndLongitude.ToString("0.######", CultureInfo.InvariantCulture)}" +
                     "&travelMode=car&routeType=fastest" +
                     $"&maxAlternatives={requestedAlternatives}" +
@@ -186,6 +209,53 @@ public sealed class AzureMapsRoutingService
                 return new AzureDetourRoute(route.Summary ?? new AzureRouteSummary(0, 0, 0), trimmed);
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// Returns the total straight-line length of a polyline in degrees
+    /// (Euclidean sum of per-segment distances in lat/lng space).
+    /// Used to scale the perpendicular waypoint offset proportionally to road length.
+    /// </summary>
+    private static double SegmentLengthDeg(IReadOnlyList<AzureRoutePoint> segment)
+    {
+        double total = 0;
+        for (int i = 1; i < segment.Count; i++)
+        {
+            double dlat = segment[i].Latitude - segment[i - 1].Latitude;
+            double dlng = segment[i].Longitude - segment[i - 1].Longitude;
+            total += Math.Sqrt(dlat * dlat + dlng * dlng);
+        }
+        return total;
+    }
+
+    /// <summary>
+    /// Computes a waypoint perpendicular to the midpoint of the blocked segment, offset
+    /// by <paramref name="offsetDeg"/> degrees. Adding this as an intermediate stop in the
+    /// Azure Maps route query forces every returned route to pass through a point that is
+    /// physically off the closed road — preventing Azure from threading along the highway
+    /// near the workzone endpoints before diverging onto surface streets.
+    /// </summary>
+    private static (double Lat, double Lng) ComputePerpendicularWaypoint(
+        IReadOnlyList<AzureRoutePoint> segment, double offsetDeg)
+    {
+        // Use midpoint of the segment as the anchor.
+        int mid = segment.Count / 2;
+        double lat = segment[mid].Latitude;
+        double lng = segment[mid].Longitude;
+
+        // Compute the direction of the segment at the midpoint (average of adjacent segs).
+        int prev = Math.Max(0, mid - 1);
+        int next = Math.Min(segment.Count - 1, mid + 1);
+        double dlng = segment[next].Longitude - segment[prev].Longitude;
+        double dlat = segment[next].Latitude - segment[prev].Latitude;
+        double len = Math.Sqrt(dlng * dlng + dlat * dlat);
+        if (len == 0) return (lat + offsetDeg, lng); // degenerate — just offset north
+
+        // Perpendicular (left-hand side): rotate 90° CCW → (-dlat, dlng) normalised.
+        double perpLat = -dlng / len;
+        double perpLng = dlat / len;
+
+        return (lat + perpLat * offsetDeg, lng + perpLng * offsetDeg);
     }
 
     /// <summary>
