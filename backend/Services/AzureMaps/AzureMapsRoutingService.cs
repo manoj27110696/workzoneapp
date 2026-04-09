@@ -68,9 +68,9 @@ public sealed class AzureMapsRoutingService
         // ~200 m laterally) rather than the raw closure polygon, and verify the start/end
         // points are outside that buffered shape before sending.
         //
-        // Buffer constant: 0.004° ≈ 440 m laterally — wide enough to cover divided highways
-        // and force the router onto genuinely different parallel streets.
-        const double BufferDeg = 0.004;
+        // Buffer constant: 0.008° ≈ 880 m laterally — wide enough to cover divided highways
+        // like I-70 and force the router onto genuinely different parallel streets.
+        const double BufferDeg = 0.008;
 
         List<double[]>? avoidRing = null;
 
@@ -176,14 +176,59 @@ public sealed class AzureMapsRoutingService
             // Secondary safety net: discard any route whose middle section still overlaps the blocked segment.
             .Where(route => !RouteOverlapsBlockedSegment(route.Legs!.First().Points!, request))
             .Take(request.MaxAlternatives)
-            .Select(route => new AzureDetourRoute(
-                route.Summary ?? new AzureRouteSummary(0, 0, 0),
-                route.Legs!.First().Points ?? Array.Empty<AzureRoutePoint>()))
+            .Select(route =>
+            {
+                var points = route.Legs!.First().Points ?? Array.Empty<AzureRoutePoint>();
+                // Trim leading/trailing points that hug the workzone before the avoidArea
+                // forces the route off the closed road, then re-anchor to the exact
+                // requested start/end so the polyline connects cleanly to the closure endpoints.
+                var trimmed = TrimWorkzoneOverlap(points, request);
+                return new AzureDetourRoute(route.Summary ?? new AzureRouteSummary(0, 0, 0), trimmed);
+            })
             .ToList();
     }
 
-    // Proximity threshold in degrees (~100 m at mid-latitudes; 0.001° ≈ 111 m).
-    private const double ProximityThresholdDeg = 0.001;
+    /// <summary>
+    /// Removes leading and trailing points that lie within <see cref="ProximityThresholdDeg"/>
+    /// of the blocked segment, then re-inserts the exact requested origin and destination
+    /// as the first and last points so the polyline anchors to the closure endpoints.
+    /// </summary>
+    private static IReadOnlyList<AzureRoutePoint> TrimWorkzoneOverlap(
+        IReadOnlyList<AzureRoutePoint> points,
+        AzureDetourRequest request)
+    {
+        if (points.Count < 2 || request.BlockedSegmentPoints is not { Count: >= 2 })
+            return points;
+
+        // Find first point NOT near the blocked segment (scan from the start).
+        int startIdx = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (!IsPointNearPolyline(points[i], request.BlockedSegmentPoints, ProximityThresholdDeg))
+            { startIdx = i; break; }
+        }
+
+        // Find last point NOT near the blocked segment (scan from the end).
+        int endIdx = points.Count - 1;
+        for (int i = points.Count - 1; i >= 0; i--)
+        {
+            if (!IsPointNearPolyline(points[i], request.BlockedSegmentPoints, ProximityThresholdDeg))
+            { endIdx = i; break; }
+        }
+
+        if (startIdx >= endIdx) return points; // nothing useful to trim
+
+        var result = new List<AzureRoutePoint>(endIdx - startIdx + 3);
+        // Anchor at the exact requested origin (closure head).
+        result.Add(new AzureRoutePoint(request.StartLatitude, request.StartLongitude));
+        result.AddRange(points.Skip(startIdx).Take(endIdx - startIdx + 1));
+        // Anchor at the exact requested destination (closure tail).
+        result.Add(new AzureRoutePoint(request.EndLatitude, request.EndLongitude));
+        return result;
+    }
+
+    // Proximity threshold in degrees (~200 m at mid-latitudes; 0.002° ≈ 222 m).
+    private const double ProximityThresholdDeg = 0.002;
 
     /// <summary>
     /// Builds a corridor polygon that follows the road's actual direction by offsetting
@@ -318,9 +363,9 @@ public sealed class AzureMapsRoutingService
             if (overlaps) overlappingCount++;
         }
 
-        // Reject the route if more than 15 % of its middle points overlap so that
-        // routes that merely begin/end near the work zone are not discarded.
-        return checkedCount > 0 && (double)overlappingCount / checkedCount > 0.15;
+        // Reject the route if more than 5 % of its middle points overlap so that
+        // even brief cut-throughs across the work zone are discarded.
+        return checkedCount > 0 && (double)overlappingCount / checkedCount > 0.05;
     }
 
     /// <summary>

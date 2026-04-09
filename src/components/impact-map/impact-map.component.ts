@@ -504,41 +504,27 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       return;
     }
 
-    // Offset the detour start ~0.5 miles upstream and end ~0.5 miles downstream
-    // so the route diverges before the closure rather than originating mid-road.
-    const OFFSET_MILES = 0.5;
     const routePath = Array.isArray(project.routePath) && project.routePath.length > 1
       ? project.routePath
       : null;
 
-    // Bearing at head: prefer first two routePath points; fall back to head→tail direct bearing
-    const headBearingUpstream = computeBearing(
-      routePath ? routePath[1][1] : project.tailLat,
-      routePath ? routePath[1][0] : project.tailLng!,
-      routePath ? routePath[0][1] : project.headLat,
-      routePath ? routePath[0][0] : project.headLng!
-    );
-    const upstream = offsetPoint(project.headLat, project.headLng!, headBearingUpstream, OFFSET_MILES);
-
-    // Bearing at tail: prefer last two routePath points; fall back to head→tail direct bearing
-    const last = routePath ? routePath.length - 1 : -1;
-    const tailBearingDownstream = computeBearing(
-      routePath ? routePath[last - 1][1] : project.headLat,
-      routePath ? routePath[last - 1][0] : project.headLng!,
-      routePath ? routePath[last][1] : project.tailLat,
-      routePath ? routePath[last][0] : project.tailLng!
-    );
-    const downstream = offsetPoint(project.tailLat, project.tailLng!, tailBearingDownstream, OFFSET_MILES);
+    // Use the routePath endpoints as detour origin/destination — these are the
+    // exact [lng, lat] coords the orange blocked-segment line is drawn from/to.
+    // Using head/tail pin coords instead causes a gap when routePath extends
+    // slightly beyond the user-placed pins after Azure Maps road-snapping.
+    const startLng = routePath ? routePath[0][0] : project.headLng!;
+    const startLat = routePath ? routePath[0][1] : project.headLat;
+    const lastPt = routePath ? routePath[routePath.length - 1] : null;
+    const endLng = lastPt ? lastPt[0] : project.tailLng!;
+    const endLat = lastPt ? lastPt[1] : project.tailLat;
 
     const request: DetourRequest = {
       projectId: project.id ?? '',
-      startLatitude: upstream.lat,
-      startLongitude: upstream.lng,
-      endLatitude: downstream.lat,
-      endLongitude: downstream.lng,
-      // closurePolygon is [lng, lat] (GeoJSON); API expects { latitude, longitude }
+      startLatitude: startLat,
+      startLongitude: startLng,
+      endLatitude: endLat,
+      endLongitude: endLng,
       workZoneGeometry: project.closurePolygon.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
-      // routePath is the snapped blocked segment — used server-side to reject detours that follow the same road
       blockedSegmentPoints: routePath
         ? routePath.map(([lng, lat]) => ({ latitude: lat, longitude: lng }))
         : undefined,
@@ -549,24 +535,12 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       next: (response: DetourResponse) => {
         if (!response.alternatives?.length) return;
 
-        // Anchor each detour polyline to the actual work-zone endpoints so the
-        // route visually branches from the closure head and rejoins at the tail,
-        // bridging the 0.5-mile upstream/downstream offset gap.
-        const head: [number, number] = [project.headLng!, project.headLat!];
-        const tail: [number, number] = [project.tailLng!, project.tailLat!];
-
         const routes = response.alternatives.map((alt, i) => ({
           label: i === 0 ? 'Primary' : `Alternative ${i}`,
           delay_min: Math.round(alt.summary.trafficDelayInSeconds / 60),
           total_min: Math.round(alt.summary.travelTimeInSeconds / 60),
           distance_mi: (alt.summary.lengthInMeters * 0.000621371).toFixed(1),
-          // Prepend closure head and append closure tail so the line connects
-          // directly to the blocked segment endpoints on the map.
-          polyline: [
-            head,
-            ...alt.points.map(p => [p.longitude, p.latitude] as [number, number]),
-            tail
-          ]
+          polyline: alt.points.map(p => [p.longitude, p.latitude] as [number, number])
         }));
 
         if (this.focusedProject?.id === response.projectId) {
