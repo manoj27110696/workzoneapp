@@ -324,9 +324,15 @@ static async Task<UpsertRoadworkProjectRequest> EnrichWithImpactPrediction(
         ? string.Join(" ", publicNoticeLines)
         : request.PublicNotice;
 
+    var congestionWindows = prediction.CongestionWindows is { Count: > 0 }
+        ? prediction.CongestionWindows
+        : request.CongestionWindows
+        ?? [];
+
     return request with
     {
         ImpactLevel = impactLevel,
+        CongestionWindows = congestionWindows,
         DetourSuggestions = detourSuggestions,
         ImpactSummary = impactSummary,
         PublicNotice = publicNotice,
