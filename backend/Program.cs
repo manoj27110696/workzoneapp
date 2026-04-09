@@ -97,7 +97,10 @@ var impactPredictorOptions = new ImpactPredictorOptions
     AzureMapsKey = Environment.GetEnvironmentVariable("AZURE_MAPS_KEY") ?? string.Empty
 };
 builder.Services.AddSingleton(impactPredictorOptions);
-builder.Services.AddHttpClient<ImpactPredictorService>();
+builder.Services.AddHttpClient<ImpactPredictorService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(120);
+});
 
 builder.Services.AddHealthChecks()
     .AddCheck<RoadworkPlanner.Api.SqliteHealthCheck>("database", tags: ["ready"]);

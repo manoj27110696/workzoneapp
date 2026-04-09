@@ -130,7 +130,15 @@ public sealed class ImpactPredictorService
     {
         var logPath = Path.Combine(AppContext.BaseDirectory, "impact-predictor.log");
         var entry = $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss.fff}Z] [{label}]{Environment.NewLine}{json}{Environment.NewLine}{new string('-', 80)}{Environment.NewLine}";
-        await File.AppendAllTextAsync(logPath, entry, ct);
+        await using var stream = new FileStream(
+            logPath,
+            FileMode.Append,
+            FileAccess.Write,
+            FileShare.ReadWrite,
+            bufferSize: 4096,
+            useAsync: true);
+        await using var writer = new StreamWriter(stream);
+        await writer.WriteAsync(entry);
     }
 
     private static string FormatDateIso(string date)
