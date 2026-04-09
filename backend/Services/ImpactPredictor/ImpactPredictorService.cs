@@ -87,15 +87,25 @@ public sealed class ImpactPredictorService
             await WriteLogAsync("RESPONSE", rawJson, cancellationToken);
             using var doc = JsonDocument.Parse(rawJson);
 
-            ImpactPredictorOutput? output = doc.RootElement.ValueKind switch
+            ImpactPredictorOutput? output = null;
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
             {
-                JsonValueKind.Array =>
-                    JsonSerializer.Deserialize<ImpactPredictorResponse[]>(rawJson)
-                        ?.FirstOrDefault()?.Output,
-                JsonValueKind.Object =>
-                    JsonSerializer.Deserialize<ImpactPredictorResponse>(rawJson)?.Output,
-                _ => null
-            };
+                output = JsonSerializer.Deserialize<ImpactPredictorResponse[]>(rawJson)
+                    ?.FirstOrDefault()?.Output;
+            }
+            else if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                // Try { "result": { ... } } envelope first (current endpoint shape)
+                if (doc.RootElement.TryGetProperty("result", out _))
+                {
+                    output = JsonSerializer.Deserialize<ImpactPredictorResultEnvelope>(rawJson)?.Result;
+                }
+                // Fall back to { "output": { ... } } legacy shape
+                else
+                {
+                    output = JsonSerializer.Deserialize<ImpactPredictorResponse>(rawJson)?.Output;
+                }
+            }
 
             if (output is null)
             {

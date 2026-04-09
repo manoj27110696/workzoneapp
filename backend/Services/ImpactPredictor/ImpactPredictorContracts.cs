@@ -16,8 +16,13 @@ public sealed record ImpactPredictorRequest(
 
 // ── Response from the Azure ML endpoint ──────────────────────────────────────
 
+// Wraps the top-level { "result": { ... } } envelope
+public sealed record ImpactPredictorResultEnvelope(
+    [property: JsonPropertyName("result")] ImpactPredictorOutput? Result);
+
+// Legacy shape: { "output": { ... } }
 public sealed record ImpactPredictorResponse(
-    [property: JsonPropertyName("output")] ImpactPredictorOutput Output);
+    [property: JsonPropertyName("output")] ImpactPredictorOutput? Output);
 
 public sealed record ImpactPredictorOutput(
     [property: JsonPropertyName("impact_brief")] string? ImpactBrief,
