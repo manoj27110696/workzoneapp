@@ -44,7 +44,7 @@ var databaseOptions = new DatabaseOptions
 builder.Services.AddSingleton(databaseOptions);
 builder.Services.AddSingleton<IDbConnectionFactory, DbConnectionFactory>();
 builder.Services.AddScoped<IRoadworkProjectsRepository, DapperRoadworkProjectsRepository>();
-builder.Services.AddScoped<IAuthRepository, SqliteAuthRepository>();
+builder.Services.AddScoped<IAuthRepository, SqlAuthRepository>();
 builder.Services.AddSingleton<JwtTokenService>();
 
 // JWT Authentication
