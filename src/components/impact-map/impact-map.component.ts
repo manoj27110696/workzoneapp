@@ -188,6 +188,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
         strokeWidth: 7,
         strokeLineJoin: 'round',
         strokeLineCap: 'round',
+        offset: ['get', 'lineOffset'] as any,
         filter: ['==', ['get', 'layerType'], 'alternative-detour'],
       }));
       // Alternative detour routes — translucent blue fill (drawn on top of outline)
@@ -196,6 +197,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
         strokeWidth: 5,
         strokeLineJoin: 'round',
         strokeLineCap: 'round',
+        offset: ['get', 'lineOffset'] as any,
         filter: ['==', ['get', 'layerType'], 'alternative-detour'],
       }));
 
@@ -303,12 +305,16 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
         }
 
         // 1. Draw the actual route line
+        // Each alternative route is offset by 6px per index so overlapping
+        // shared segments spread apart instead of stacking on top of each other.
+        const LINE_OFFSET_PX = 6;
         this.dataSource.add(new atlas.data.Feature(
           new atlas.data.LineString(route.polyline as number[][]),
           {
             label: isPrimary ? 'Primary' : 'Alternative',
             totalMin: calcMins,
-            layerType: isPrimary ? 'primary-detour' : 'alternative-detour'
+            layerType: isPrimary ? 'primary-detour' : 'alternative-detour',
+            lineOffset: isPrimary ? 0 : index * LINE_OFFSET_PX
           }
         ));
 
