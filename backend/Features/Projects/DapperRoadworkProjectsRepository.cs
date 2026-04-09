@@ -9,8 +9,14 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
 {
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var sql = connectionFactory.Provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase)
-            ? """
+        var isSqlite = connectionFactory.Provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase);
+        var isSqlServer = connectionFactory.Provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)
+                       || connectionFactory.Provider.Equals("MSSQL", StringComparison.OrdinalIgnoreCase);
+
+        string sql;
+        if (isSqlite)
+        {
+            sql = """
               CREATE TABLE IF NOT EXISTS roadwork_projects (
                   id TEXT PRIMARY KEY,
                   project_name TEXT NOT NULL,
@@ -37,8 +43,43 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   closure_polygon_json TEXT NULL,
                   route_path_json TEXT NULL
               );
-              """
-            : """
+              """;
+        }
+        else if (isSqlServer)
+        {
+            sql = """
+              IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'roadwork_projects')
+              CREATE TABLE roadwork_projects (
+                  id nvarchar(100) NOT NULL PRIMARY KEY,
+                  project_name nvarchar(500) NOT NULL,
+                  description nvarchar(max) NOT NULL,
+                  location nvarchar(500) NOT NULL,
+                  lat float NOT NULL,
+                  lng float NOT NULL,
+                  head_lat float NULL,
+                  head_lng float NULL,
+                  tail_lat float NULL,
+                  tail_lng float NULL,
+                  road_segment nvarchar(500) NOT NULL,
+                  start_date nvarchar(50) NOT NULL,
+                  end_date nvarchar(50) NOT NULL,
+                  impact_level nvarchar(50) NULL,
+                  estimated_daily_traffic int NULL,
+                  status nvarchar(100) NOT NULL,
+                  created_at nvarchar(50) NOT NULL,
+                  congestion_windows_json nvarchar(max) NOT NULL DEFAULT '[]',
+                  detour_suggestions_json nvarchar(max) NOT NULL DEFAULT '[]',
+                  impact_summary nvarchar(max) NULL,
+                  public_notice nvarchar(max) NULL,
+                  detours_json nvarchar(max) NULL,
+                  closure_polygon_json nvarchar(max) NULL,
+                  route_path_json nvarchar(max) NULL
+              );
+              """;
+        }
+        else
+        {
+            sql = """
               CREATE TABLE IF NOT EXISTS roadwork_projects (
                   id text PRIMARY KEY,
                   project_name text NOT NULL,
@@ -66,17 +107,24 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                   route_path_json text NULL
               );
               """;
+        }
 
         using var connection = connectionFactory.CreateConnection();
         connection.Open();
         await connection.ExecuteAsync(sql);
 
         // Migrate existing tables: add new columns if they don't exist yet
-        if (connectionFactory.Provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
+        if (isSqlite)
         {
             try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN detours_json TEXT NULL;"); } catch { /* column already exists */ }
             try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN closure_polygon_json TEXT NULL;"); } catch { /* column already exists */ }
             try { await connection.ExecuteAsync("ALTER TABLE roadwork_projects ADD COLUMN route_path_json TEXT NULL;"); } catch { /* column already exists */ }
+        }
+        else if (isSqlServer)
+        {
+            await connection.ExecuteAsync("IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('roadwork_projects') AND name='detours_json') ALTER TABLE roadwork_projects ADD detours_json nvarchar(max) NULL;");
+            await connection.ExecuteAsync("IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('roadwork_projects') AND name='closure_polygon_json') ALTER TABLE roadwork_projects ADD closure_polygon_json nvarchar(max) NULL;");
+            await connection.ExecuteAsync("IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('roadwork_projects') AND name='route_path_json') ALTER TABLE roadwork_projects ADD route_path_json nvarchar(max) NULL;");
         }
         else
         {
@@ -153,8 +201,7 @@ public sealed class DapperRoadworkProjectsRepository(IDbConnectionFactory connec
                                closure_polygon_json AS ClosurePolygonJson,
                                route_path_json AS RoutePathJson
                            FROM roadwork_projects
-                           WHERE id = @Id
-                           LIMIT 1;
+                           WHERE id = @Id;
                            """;
 
         using var connection = connectionFactory.CreateConnection();

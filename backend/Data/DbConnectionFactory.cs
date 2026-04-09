@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Npgsql;
 
@@ -10,6 +11,12 @@ public sealed class DbConnectionFactory(DatabaseOptions options) : IDbConnection
 
     public IDbConnection CreateConnection()
     {
+        if (options.Provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase)
+            || options.Provider.Equals("MSSQL", StringComparison.OrdinalIgnoreCase))
+        {
+            return new SqlConnection(options.ConnectionString);
+        }
+
         if (options.Provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase)
             || options.Provider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
         {

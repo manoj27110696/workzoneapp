@@ -45,6 +45,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   mapStatusMessage = signal('');
   liveTravelTimeMinutes = signal<number | null>(null);
   travelTimeTimestamp = signal<string | null>(null);
+  showTraffic = signal(false);
+  showIncidents = signal(false);
 
   // Azure Maps objects
   private map!: atlas.Map;
@@ -54,6 +56,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   private snappedRoute: number[][] | null = null;
   private isRoutingLoading = false;
   private routingError: string | null = null;
+  private trafficLayer!: atlas.layer.TileLayer;
+  private incidentLayer!: atlas.layer.TileLayer;
 
   constructor(
     private http: HttpClient,
@@ -164,6 +168,24 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     this.map.events.add('ready', () => {
       this.dataSource = new atlas.source.DataSource();
       this.map.sources.add(this.dataSource);
+
+      // --- Traffic flow layer (Google Maps-style colour-coded speed bands) ---
+      this.trafficLayer = new atlas.layer.TileLayer({
+        tileUrl: `https://atlas.microsoft.com/traffic/flow/tile/png?api-version=1.0&style=relative-delay&zoom={z}&x={x}&y={y}&subscription-key=${environment.azureMapsKey}`,
+        opacity: 0.7,
+        tileSize: 256,
+        visible: false,
+      });
+      this.map.layers.add(this.trafficLayer, 'labels');
+
+      // --- Traffic incident layer (accidents, construction markers) ---
+      this.incidentLayer = new atlas.layer.TileLayer({
+        tileUrl: `https://atlas.microsoft.com/traffic/incident/tile/png?api-version=1.0&style=s3&zoom={z}&x={x}&y={y}&subscription-key=${environment.azureMapsKey}`,
+        opacity: 1,
+        tileSize: 256,
+        visible: false,
+      });
+      this.map.layers.add(this.incidentLayer, 'labels');
 
       // --- Detour routes drawn FIRST so work zones render on top ---
       // Primary detour route — black border outline (drawn first, wider)
@@ -449,6 +471,18 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   }
 
   // Add more methods as needed for popups, detours, keyboard navigation, etc.
+
+  toggleTraffic(): void {
+    const next = !this.showTraffic();
+    this.showTraffic.set(next);
+    if (this.trafficLayer) this.trafficLayer.setOptions({ visible: next });
+  }
+
+  toggleIncidents(): void {
+    const next = !this.showIncidents();
+    this.showIncidents.set(next);
+    if (this.incidentLayer) this.incidentLayer.setOptions({ visible: next });
+  }
 
   trackByProject(project: RoadworkProject): any {
     return project.id;

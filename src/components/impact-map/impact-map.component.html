@@ -41,4 +41,14 @@
       <span class="legend-line alt-detour"></span> Alternative Detours
     </div>
   </div>
+  <div class="map-layer-controls" aria-label="Map layer toggles">
+    <label class="layer-toggle" [class.active]="showTraffic()">
+      <input type="checkbox" [checked]="showTraffic()" (change)="toggleTraffic()" aria-label="Show traffic flow" />
+      <span class="toggle-icon">🚦</span> Traffic
+    </label>
+    <label class="layer-toggle" [class.active]="showIncidents()">
+      <input type="checkbox" [checked]="showIncidents()" (change)="toggleIncidents()" aria-label="Show incidents" />
+      <span class="toggle-icon">⚠️</span> Incidents
+    </label>
+  </div>
 </section>
