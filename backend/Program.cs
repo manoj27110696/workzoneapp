@@ -317,17 +317,19 @@ static async Task<UpsertRoadworkProjectRequest> EnrichWithImpactPrediction(
 
     var publicNoticeLines = new List<string>();
     if (!string.IsNullOrWhiteSpace(prediction.ImpactBrief)) publicNoticeLines.Add(prediction.ImpactBrief);
+    if (!string.IsNullOrWhiteSpace(prediction.Recommendation)) publicNoticeLines.Add($"Recommendation: {prediction.Recommendation}");
     if (!string.IsNullOrWhiteSpace(prediction.TrendWarning)) publicNoticeLines.Add($"Trend: {prediction.TrendWarning}");
     if (!string.IsNullOrWhiteSpace(prediction.SafetyWarning)) publicNoticeLines.Add($"Safety: {prediction.SafetyWarning}");
-    if (prediction.Weather is { IsHazardous: true }) publicNoticeLines.Add($"Weather: {prediction.Weather.Condition}");
+    if (prediction.Weather is not null) publicNoticeLines.Add($"Weather: {prediction.Weather.Condition}");
     var publicNotice = publicNoticeLines.Count > 0
         ? string.Join(" ", publicNoticeLines)
         : request.PublicNotice;
 
-    var congestionWindows = prediction.CongestionWindows is { Count: > 0 }
-        ? prediction.CongestionWindows
-        : request.CongestionWindows
-        ?? [];
+    // Derive congestion windows from the ML time_window field,
+    // merged with any windows the user already entered manually.
+    var congestionWindows = BuildCongestionWindows(
+        prediction.TimeWindow,
+        request.CongestionWindows);
 
     return request with
     {
@@ -367,6 +369,36 @@ static async Task<UpsertRoadworkProjectRequest> EnrichWithRoutePath(
     }
 
     return request;
+}
+
+// Builds congestion window strings from the ML-returned time_window value,
+// merged with any windows the user already entered.
+// Example time_window: "2026-04-05T10:00:00Z to 2026-04-06T08:00:00Z"
+static IReadOnlyList<string> BuildCongestionWindows(string? timeWindow, IReadOnlyList<string>? existing)
+{
+    var result = new List<string>(existing ?? []);
+
+    if (!string.IsNullOrWhiteSpace(timeWindow))
+    {
+        // Parse "START to END" format from the ML output
+        var parts = timeWindow.Split(" to ", StringSplitOptions.TrimEntries);
+        if (parts.Length == 2
+            && DateTime.TryParse(parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out var start)
+            && DateTime.TryParse(parts[1], null, System.Globalization.DateTimeStyles.RoundtripKind, out var end))
+        {
+            var window = $"{start.ToLocalTime():ddd MMM d h:mm tt} – {end.ToLocalTime():h:mm tt zzz}";
+            if (!result.Contains(window))
+                result.Insert(0, window);
+        }
+        else
+        {
+            // Fallback: store raw string if it can't be parsed
+            if (!result.Contains(timeWindow))
+                result.Insert(0, timeWindow);
+        }
+    }
+
+    return result;
 }
 
 static async Task<IResult> HandleResolveRoadSegment(

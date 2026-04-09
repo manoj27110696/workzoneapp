@@ -32,6 +32,7 @@ public sealed record ImpactPredictorOutput(
     [property: JsonPropertyName("safety_warning")] string? SafetyWarning,
     [property: JsonPropertyName("detours")] ImpactPredictorDetours? Detours,
     [property: JsonPropertyName("closure_polygon")] IReadOnlyList<double[]>? ClosurePolygon,
+    [property: JsonPropertyName("congestion_windows")] IReadOnlyList<string>? CongestionWindows,
     [property: JsonPropertyName("weather")] ImpactWeather? Weather,
     [property: JsonPropertyName("time_window")] string? TimeWindow,
     [property: JsonPropertyName("work_details")] string? WorkDetails);
