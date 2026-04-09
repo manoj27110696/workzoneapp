@@ -474,6 +474,7 @@ static async Task<IResult> HandleGenerateDetour(
         request.EndLatitude,
         request.EndLongitude,
         request.WorkZoneGeometry,
+        request.BlockedSegmentPoints,
         request.MaxAlternatives);
 
     var detourRoutes = await routingService.GetDetourRoutesAsync(azureRequest, cancellationToken);

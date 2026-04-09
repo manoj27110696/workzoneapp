@@ -26,5 +26,7 @@ export interface DetourRequest {
     endLatitude: number;
     endLongitude: number;
     workZoneGeometry: DetourPoint[];
+    /** Snapped GPS coordinates of the blocked road segment ([lng, lat] pairs from routePath). */
+    blockedSegmentPoints?: DetourPoint[];
     maxAlternatives?: number;
 }

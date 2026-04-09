@@ -229,10 +229,12 @@
   }
 
   &.primary-detour {
-    background: #0059b3;
+    background: #1a73e8;
+    border: 1.5px solid #000000;
   }
 
   &.alt-detour {
-    background: #3399ff;
+    background: rgba(138, 180, 248, 0.75);
+    border: 1.5px solid #000000;
   }
 }

@@ -164,7 +164,42 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
     this.map.events.add('ready', () => {
       this.dataSource = new atlas.source.DataSource();
       this.map.sources.add(this.dataSource);
-      // --- Candy Cane Blocked Segment ---
+
+      // --- Detour routes drawn FIRST so work zones render on top ---
+      // Primary detour route — black border outline (drawn first, wider)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'primary-detour-outline', {
+        strokeColor: '#000000',
+        strokeWidth: 8,
+        strokeLineJoin: 'round',
+        strokeLineCap: 'round',
+        filter: ['==', ['get', 'layerType'], 'primary-detour'],
+      }));
+      // Primary detour route — Google Maps bold blue (drawn on top of outline)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'primary-detour', {
+        strokeColor: '#1a73e8',
+        strokeWidth: 6,
+        strokeLineJoin: 'round',
+        strokeLineCap: 'round',
+        filter: ['==', ['get', 'layerType'], 'primary-detour'],
+      }));
+      // Alternative detour routes — black border outline (drawn first, wider)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour-outline', {
+        strokeColor: '#000000',
+        strokeWidth: 7,
+        strokeLineJoin: 'round',
+        strokeLineCap: 'round',
+        filter: ['==', ['get', 'layerType'], 'alternative-detour'],
+      }));
+      // Alternative detour routes — translucent blue fill (drawn on top of outline)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour', {
+        strokeColor: 'rgba(138, 180, 248, 0.75)',
+        strokeWidth: 5,
+        strokeLineJoin: 'round',
+        strokeLineCap: 'round',
+        filter: ['==', ['get', 'layerType'], 'alternative-detour'],
+      }));
+
+      // --- Candy Cane Blocked Segment drawn LAST so it always appears on top ---
       // 1. Black border (contrast)
       this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-border', {
         strokeColor: '#1a0000',
@@ -188,8 +223,6 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
         filter: ['==', ['get', 'layerType'], 'blocked-segment'],
       }));
 
-      // Removed buggy SymbolLayer for construction cone. Cone will be rendered as HTML Marker in updateData().
-
       // Blocked segment labels (road name in pill)
       this.map.layers.add(new atlas.layer.SymbolLayer(this.dataSource, 'blocked-segment-label', {
         filter: ['==', ['get', 'layerType'], 'blocked-segment'],
@@ -205,21 +238,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           allowOverlap: false,
         }
       }));
-      // Primary detour route (thick, solid dark blue)
-      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'primary-detour', {
-        strokeColor: '#0059b3',
-        strokeWidth: 5,
-        filter: ['==', ['get', 'layerType'], 'primary-detour'],
-      }));
-      // Alternative detour routes (lighter blue, solid)
-      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour', {
-        strokeColor: '#3399ff',
-        strokeWidth: 4,
-        filter: ['==', ['get', 'layerType'], 'alternative-detour'],
-      }));
-      // --- Route Travel Time Labels (Waze-style pills) ---
-      // --- Route Travel Time Labels (Waze-style pills) ---
-      // (Removed SymbolLayer for detour-time-labels; replaced with HTML Markers in updateData)
+      // Travel time pills are rendered as HTML Markers in updateData()
       this.updateData();
     });
   }
@@ -298,21 +317,64 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           const midIndex = Math.floor(route.polyline.length / 2);
           const midCoordinate = route.polyline[midIndex];
 
-          // Google Maps-style pill with car icon
-          const pillClass = isPrimary ? 'time-pill primary' : 'time-pill alt';
-          const distHtml = calcDist ? `<div class="pill-distance">${calcDist} mi</div>` : '';
+          // Google Maps-style pill — fully inline styles (Angular encapsulation bypass)
+          // Primary: bold text, blue car icon, blue left accent border
+          // Alternative: greyed out, grey car icon, no accent
+          const textColor = isPrimary ? '#202124' : '#70757a';
+          const iconColor = isPrimary ? '#1a73e8' : '#9aa0a6';
+          const border = isPrimary
+            ? '1px solid #dadce0'
+            : '1px solid #e8eaed';
+          const borderLeft = isPrimary
+            ? '3px solid #1a73e8'
+            : '1px solid #e8eaed';
+          const boxShadow = isPrimary
+            ? '0 2px 8px rgba(0,0,0,0.28)'
+            : '0 1px 4px rgba(0,0,0,0.15)';
+          const timeSize = isPrimary ? '15px' : '14px';
+          const timeWeight = isPrimary ? '700' : '600';
+          const distColor = isPrimary ? '#5f6368' : '#9aa0a6';
+          const distHtml = calcDist
+            ? `<div style="font-size:12px;font-weight:500;color:${distColor};margin-top:1px;">${calcDist} miles</div>`
+            : '';
+
           const pillMarker = new atlas.HtmlMarker({
             htmlContent: `
-              <div class="${pillClass}">
-                <div class="pill-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" height="20" viewBox="0 -960 960 960" width="20" fill="currentColor">
-                    <path d="M226-260q-25 0-42.5-17.5T166-320v-308q0-18 8.5-33.5T198-687l72-97q10-14 25.5-20t32.5-6h304q17 0 32.5 6t25.5 20l72 97q15 21 23.5 36.5T794-628v308q0 25-17.5 42.5T734-260h-28v60q0 17-11.5 28.5T666-160q-17 0-28.5-11.5T626-200v-60H334v60q0 17-11.5 28.5T294-160q-17 0-28.5-11.5T254-200v-60h-28Zm0-60h508v-236H226v236Zm64-276h380l-54-74H344l-54 74Zm-64 276v-236 236Zm114-60q21 0 35.5-14.5T390-430q0-21-14.5-35.5T340-480q-21 0-35.5 14.5T290-430q0 21 14.5 35.5T340-380Zm280 0q21 0 35.5-14.5T670-430q0-21-14.5-35.5T620-480q-21 0-35.5 14.5T585-430q0 21 14.5 35.5T620-380Z"/>
-                  </svg>
-                </div>
-                <div class="pill-content">
-                  <div class="pill-time">${calcMins} min</div>
+              <div style="
+                position:relative;
+                display:flex;
+                flex-direction:row;
+                align-items:center;
+                gap:7px;
+                background:#ffffff;
+                color:${textColor};
+                padding:7px 12px 7px 8px;
+                border-radius:8px;
+                border:${border};
+                border-left:${borderLeft};
+                box-shadow:${boxShadow};
+                white-space:nowrap;
+                font-family:'Google Sans','Roboto','Segoe UI',sans-serif;
+                cursor:default;
+                min-width:90px;
+              ">
+                <svg xmlns="http://www.w3.org/2000/svg" height="20" viewBox="0 -960 960 960" width="20" fill="${iconColor}" style="flex-shrink:0;">
+                  <path d="M226-260q-25 0-42.5-17.5T166-320v-308q0-18 8.5-33.5T198-687l72-97q10-14 25.5-20t32.5-6h304q17 0 32.5 6t25.5 20l72 97q15 21 23.5 36.5T794-628v308q0 25-17.5 42.5T734-260h-28v60q0 17-11.5 28.5T666-160q-17 0-28.5-11.5T626-200v-60H334v60q0 17-11.5 28.5T294-160q-17 0-28.5-11.5T254-200v-60h-28Zm0-60h508v-236H226v236Zm64-276h380l-54-74H344l-54 74Zm-64 276v-236 236Zm114-60q21 0 35.5-14.5T390-430q0-21-14.5-35.5T340-480q-21 0-35.5 14.5T290-430q0 21 14.5 35.5T340-380Zm280 0q21 0 35.5-14.5T670-430q0-21-14.5-35.5T620-480q-21 0-35.5 14.5T585-430q0 21 14.5 35.5T620-380Z"/>
+                </svg>
+                <div style="display:flex;flex-direction:column;line-height:1.15;align-items:flex-start;">
+                  <div style="font-size:${timeSize};font-weight:${timeWeight};color:${textColor};">${calcMins} min</div>
                   ${distHtml}
                 </div>
+                <div style="
+                  position:absolute;
+                  top:100%;
+                  left:50%;
+                  transform:translateX(-50%);
+                  border-width:6px 6px 0;
+                  border-style:solid;
+                  border-color:#ffffff transparent transparent transparent;
+                  filter:drop-shadow(0 1px 1px rgba(0,0,0,0.15));
+                "></div>
               </div>
             `,
             position: midCoordinate as [number, number],
@@ -401,14 +463,44 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       return;
     }
 
+    // Offset the detour start ~0.5 miles upstream and end ~0.5 miles downstream
+    // so the route diverges before the closure rather than originating mid-road.
+    const OFFSET_MILES = 0.5;
+    const routePath = Array.isArray(project.routePath) && project.routePath.length > 1
+      ? project.routePath
+      : null;
+
+    // Bearing at head: prefer first two routePath points; fall back to head→tail direct bearing
+    const headBearingUpstream = computeBearing(
+      routePath ? routePath[1][1] : project.tailLat,
+      routePath ? routePath[1][0] : project.tailLng!,
+      routePath ? routePath[0][1] : project.headLat,
+      routePath ? routePath[0][0] : project.headLng!
+    );
+    const upstream = offsetPoint(project.headLat, project.headLng!, headBearingUpstream, OFFSET_MILES);
+
+    // Bearing at tail: prefer last two routePath points; fall back to head→tail direct bearing
+    const last = routePath ? routePath.length - 1 : -1;
+    const tailBearingDownstream = computeBearing(
+      routePath ? routePath[last - 1][1] : project.headLat,
+      routePath ? routePath[last - 1][0] : project.headLng!,
+      routePath ? routePath[last][1] : project.tailLat,
+      routePath ? routePath[last][0] : project.tailLng!
+    );
+    const downstream = offsetPoint(project.tailLat, project.tailLng!, tailBearingDownstream, OFFSET_MILES);
+
     const request: DetourRequest = {
       projectId: project.id ?? '',
-      startLatitude: project.headLat,
-      startLongitude: project.headLng,
-      endLatitude: project.tailLat,
-      endLongitude: project.tailLng,
+      startLatitude: upstream.lat,
+      startLongitude: upstream.lng,
+      endLatitude: downstream.lat,
+      endLongitude: downstream.lng,
       // closurePolygon is [lng, lat] (GeoJSON); API expects { latitude, longitude }
       workZoneGeometry: project.closurePolygon.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
+      // routePath is the snapped blocked segment — used server-side to reject detours that follow the same road
+      blockedSegmentPoints: routePath
+        ? routePath.map(([lng, lat]) => ({ latitude: lat, longitude: lng }))
+        : undefined,
       maxAlternatives: 3
     };
 
@@ -435,4 +527,39 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Geo helpers (module-level, no external dependency)
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the initial bearing in degrees (0–360) from point A to point B.
+ * Uses the spherical law of cosines formula.
+ */
+function computeBearing(latA: number, lngA: number, latB: number, lngB: number): number {
+  const toRad = (d: number) => d * Math.PI / 180;
+  const toDeg = (r: number) => r * 180 / Math.PI;
+  const dLng = toRad(lngB - lngA);
+  const lat1 = toRad(latA);
+  const lat2 = toRad(latB);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+/**
+ * Projects a new lat/lng from a starting point along a bearing for a given distance in miles.
+ * Uses the spherical Earth (R = 3 958.8 miles).
+ */
+function offsetPoint(lat: number, lng: number, bearingDeg: number, distanceMiles: number): { lat: number; lng: number } {
+  const R = 3958.8;
+  const toRad = (d: number) => d * Math.PI / 180;
+  const toDeg = (r: number) => r * 180 / Math.PI;
+  const d = distanceMiles / R;
+  const brng = toRad(bearingDeg);
+  const lat1 = toRad(lat);
+  const lng1 = toRad(lng);
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng));
+  const lng2 = lng1 + Math.atan2(Math.sin(brng) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return { lat: toDeg(lat2), lng: toDeg(lng2) };
+}
 

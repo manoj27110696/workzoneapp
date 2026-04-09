@@ -9,6 +9,7 @@ public sealed record DetourRequest(
     double EndLatitude,
     double EndLongitude,
     IReadOnlyList<AzureRoutePoint> WorkZoneGeometry,
+    IReadOnlyList<AzureRoutePoint>? BlockedSegmentPoints = null,
     int MaxAlternatives = 3);
 
 public sealed record DetourResponse(string ProjectId, IReadOnlyList<DetourRouteDto> Alternatives);
