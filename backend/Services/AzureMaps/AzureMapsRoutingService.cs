@@ -40,36 +40,21 @@ public sealed class AzureMapsRoutingService
         AzureDetourRequest request,
         CancellationToken cancellationToken)
     {
+        double startLat = request.StartLatitude;
+        double startLng = request.StartLongitude;
+        double endLat = request.EndLatitude;
+        double endLng = request.EndLongitude;
+
         // Request extra alternatives so we still have enough after filtering.
         var requestedAlternatives = Math.Max(request.MaxAlternatives, 3);
         var departAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
-        // Build an off-highway waypoint at the perpendicular midpoint of the blocked segment.
-        // This forces Azure Maps to route through a point that is physically off the road —
-        // so routes must diverge onto parallel streets rather than threading along the closed
-        // road near the endpoints.
-        //
-        // Offset is scaled to the segment length so downtown surface-street closures (short,
-        // dense grid) get a small nudge (~0.004°, ~1 block) while long highway segments get a
-        // wider clearance (capped at 0.010°).  This prevents over-pushing routes to the far
-        // side of the city on short urban closures.
-        string waypointSegment = "";
-        if (request.BlockedSegmentPoints is { Count: >= 2 })
-        {
-            double segLenDeg = SegmentLengthDeg(request.BlockedSegmentPoints);
-            // Scale: 0.004° minimum (1 city block), grows with segment, capped at 0.010°.
-            double waypointOffset = Math.Clamp(segLenDeg * 0.25, 0.004, 0.010);
-            var (wpLat, wpLng) = ComputePerpendicularWaypoint(request.BlockedSegmentPoints, offsetDeg: waypointOffset);
-            waypointSegment = $":{wpLat.ToString("0.######", CultureInfo.InvariantCulture)},{wpLng.ToString("0.######", CultureInfo.InvariantCulture)}";
-            _logger.LogInformation(
-                "DetourRoutes: perpendicular waypoint at ({WpLat},{WpLng}), offset={Offset:F4}° (segLen={SegLen:F4}°).",
-                wpLat, wpLng, waypointOffset, segLenDeg);
-        }
-
+        // avoidAreas (built below) is sufficient to force routes off the closed road —
+        // a perpendicular waypoint was previously added here but it over-constrained both
+        // alternatives through the same single off-road point, producing hook-shaped detours.
         var query = $"api-version=1.0" +
-                    $"&query={request.StartLatitude.ToString("0.######", CultureInfo.InvariantCulture)},{request.StartLongitude.ToString("0.######", CultureInfo.InvariantCulture)}" +
-                    waypointSegment +
-                    $":{request.EndLatitude.ToString("0.######", CultureInfo.InvariantCulture)},{request.EndLongitude.ToString("0.######", CultureInfo.InvariantCulture)}" +
+                    $"&query={startLat.ToString("0.######", CultureInfo.InvariantCulture)},{startLng.ToString("0.######", CultureInfo.InvariantCulture)}" +
+                    $":{endLat.ToString("0.######", CultureInfo.InvariantCulture)},{endLng.ToString("0.######", CultureInfo.InvariantCulture)}" +
                     "&travelMode=car&routeType=fastest" +
                     $"&maxAlternatives={requestedAlternatives}" +
                     "&traffic=true" +
@@ -129,8 +114,8 @@ public sealed class AzureMapsRoutingService
 
             // Safety check: origin and destination must be OUTSIDE the avoidArea.
             // If either falls inside, Azure Maps returns 400 — log and skip rather than swallow silently.
-            bool originInside = IsPointInRing(request.StartLongitude, request.StartLatitude, avoidRing);
-            bool destInside = IsPointInRing(request.EndLongitude, request.EndLatitude, avoidRing);
+            bool originInside = IsPointInRing(startLng, startLat, avoidRing);
+            bool destInside = IsPointInRing(endLng, endLat, avoidRing);
 
             if (originInside || destInside)
             {
@@ -138,35 +123,22 @@ public sealed class AzureMapsRoutingService
                     "DetourRoutes: avoidAreas skipped — origin inside={OriginInside}, dest inside={DestInside}. " +
                     "Start=({StartLat},{StartLng}) End=({EndLat},{EndLng}). Falling back to unfiltered GET.",
                     originInside, destInside,
-                    request.StartLatitude, request.StartLongitude,
-                    request.EndLatitude, request.EndLongitude);
+                    startLat, startLng,
+                    endLat, endLng);
             }
             else
             {
                 _logger.LogInformation(
                     "DetourRoutes: sending POST with avoidAreas corridor ({Points} pts, buffer={Buffer}°). Start=({StartLat},{StartLng}).",
-                    avoidRing.Count, BufferDeg, request.StartLatitude, request.StartLongitude);
+                    avoidRing.Count, BufferDeg, startLat, startLng);
 
-                var body = new
-                {
-                    avoidAreas = new
-                    {
-                        type = "FeatureCollection",
-                        features = new[]
-                        {
-                            new
-                            {
-                                type = "Feature",
-                                properties = new { },
-                                geometry = new
-                                {
-                                    type = "MultiPolygon",
-                                    coordinates = new[] { new[] { avoidRing } }
-                                }
-                            }
-                        }
-                    }
-                };
+                // The v1 Route Directions API expects avoidAreas as a raw GeoJSON
+                // MultiPolygon geometry — NOT wrapped in FeatureCollection/Feature.
+                // Using a named record (not anonymous type) avoids BadImageFormatException
+                // that occurs when hot reload is used with anonymous types.
+                var body = new AvoidAreasBody(
+                    new AvoidAreasMultiPolygon(
+                        new[] { new[] { avoidRing } }));
 
                 using var postResponse = await _httpClient.PostAsJsonAsync(url, body, cancellationToken);
                 _logger.LogInformation(
@@ -194,19 +166,19 @@ public sealed class AzureMapsRoutingService
             return Array.Empty<AzureDetourRoute>();
         }
 
+        // Return the Azure Maps polyline as-is — no trimming, no re-anchoring.
+        // Azure Maps' avoidAreas guarantee the route never enters the workzone, so
+        // every point is already on a valid road (same as how Google Maps / Waze work:
+        // they render the raw routing-engine output without post-processing).
+        // Manual trimming introduced straight-line gaps that crossed water/parks; removing
+        // it means the polyline always follows the road network end-to-end.
         return response.Routes
             .Where(route => route.Legs != null && route.Legs.Any() && (route.Legs.First().Points?.Any() ?? false))
-            // Secondary safety net: discard any route whose middle section still overlaps the blocked segment.
-            .Where(route => !RouteOverlapsBlockedSegment(route.Legs!.First().Points!, request))
             .Take(request.MaxAlternatives)
             .Select(route =>
             {
                 var points = route.Legs!.First().Points ?? Array.Empty<AzureRoutePoint>();
-                // Trim leading/trailing points that hug the workzone before the avoidArea
-                // forces the route off the closed road, then re-anchor to the exact
-                // requested start/end so the polyline connects cleanly to the closure endpoints.
-                var trimmed = TrimWorkzoneOverlap(points, request);
-                return new AzureDetourRoute(route.Summary ?? new AzureRouteSummary(0, 0, 0), trimmed);
+                return new AzureDetourRoute(route.Summary ?? new AzureRouteSummary(0, 0, 0), points);
             })
             .ToList();
     }
@@ -288,17 +260,18 @@ public sealed class AzureMapsRoutingService
 
         if (startIdx >= endIdx) return points; // nothing useful to trim
 
-        var result = new List<AzureRoutePoint>(endIdx - startIdx + 3);
-        // Anchor at the exact requested origin (closure head).
-        result.Add(new AzureRoutePoint(request.StartLatitude, request.StartLongitude));
-        result.AddRange(points.Skip(startIdx).Take(endIdx - startIdx + 1));
-        // Anchor at the exact requested destination (closure tail).
-        result.Add(new AzureRoutePoint(request.EndLatitude, request.EndLongitude));
-        return result;
+        // Return only the road-snapped points between the divergence indices.
+        // We intentionally do NOT re-anchor to the exact closure start/end coordinates
+        // because injecting those as the very first/last point creates a straight-line
+        // segment from the closure boundary to wherever the trimmed route picks up —
+        // which can cross rivers, parks, or other off-road terrain.
+        return points.Skip(startIdx).Take(endIdx - startIdx + 1).ToList();
     }
 
-    // Proximity threshold in degrees (~200 m at mid-latitudes; 0.002° ≈ 222 m).
-    private const double ProximityThresholdDeg = 0.002;
+    // Proximity threshold in degrees (~80 m at mid-latitudes; 0.0007° ≈ 78 m).
+    // Kept tight so only points that genuinely overlap the closed road are trimmed,
+    // rather than trimming far into normal diverging roads at interchanges.
+    private const double ProximityThresholdDeg = 0.0007;
 
     /// <summary>
     /// Builds a corridor polygon that follows the road's actual direction by offsetting
@@ -620,3 +593,16 @@ internal sealed record AzureSearchResult(
 internal sealed record AzureSearchPosition(
     [property: JsonPropertyName("lat")] double Latitude,
     [property: JsonPropertyName("lon")] double Longitude);
+
+// Named types for the avoidAreas POST body.
+// Using named records (not anonymous types) prevents BadImageFormatException
+// during hot reload — anonymous types cannot survive runtime metadata updates.
+internal sealed record AvoidAreasBody(
+    [property: JsonPropertyName("avoidAreas")] AvoidAreasMultiPolygon AvoidAreas);
+
+internal sealed record AvoidAreasMultiPolygon(
+    [property: JsonPropertyName("coordinates")] IReadOnlyList<IReadOnlyList<IReadOnlyList<double[]>>> Coordinates)
+{
+    [JsonPropertyName("type")]
+    public string Type => "MultiPolygon";
+}

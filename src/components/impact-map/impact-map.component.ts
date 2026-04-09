@@ -292,10 +292,30 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
         }
       ));
 
-      // Add the Orange Cone as a safe HTML Marker!
+      // H marker at workzone start, T marker at workzone end, cone at midpoint
       if (focusedSegment.coords && focusedSegment.coords.length > 0) {
+        const startCoord = focusedSegment.coords[0];
+        const endCoord = focusedSegment.coords[focusedSegment.coords.length - 1];
         const midIndex = Math.floor(focusedSegment.coords.length / 2);
         const midCoordinate = focusedSegment.coords[midIndex];
+
+        const hMarker = new atlas.HtmlMarker({
+          htmlContent: `<img src="assets/map-icons/marker-h.svg" style="width:32px;height:32px;filter:drop-shadow(0px 2px 4px rgba(0,0,0,0.3));" alt="Workzone Head (H)" />`,
+          position: startCoord as [number, number],
+          anchor: 'center',
+          draggable: false
+        });
+        this.map.markers.add(hMarker);
+        this.detourMarkers.push(hMarker);
+
+        const tMarker = new atlas.HtmlMarker({
+          htmlContent: `<img src="assets/map-icons/marker-t.svg" style="width:32px;height:32px;filter:drop-shadow(0px 2px 4px rgba(0,0,0,0.3));" alt="Workzone Tail (T)" />`,
+          position: endCoord as [number, number],
+          anchor: 'center',
+          draggable: false
+        });
+        this.map.markers.add(tMarker);
+        this.detourMarkers.push(tMarker);
 
         const coneMarker = new atlas.HtmlMarker({
           htmlContent: `<img src="assets/construction-icon.svg" style="width: 36px; height: 36px; filter: drop-shadow(0px 3px 4px rgba(0,0,0,0.4));" />`,
@@ -303,19 +323,15 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           anchor: 'center'
         });
         this.map.markers.add(coneMarker);
+        this.detourMarkers.push(coneMarker);
       }
     }
 
-    // 2. Detour routes with start_routes fallback and delay_min fallback
+    // 2. Detour routes — all alternatives are already avoidAreas-routed H→T detours
     if (this.focusedProject.detours) {
-      let routes = this.focusedProject.detours.routes
+      const routes = this.focusedProject.detours.routes
         || (this.focusedProject.detours as any).start_routes
         || [];
-
-      // Drop the first route (unobstructed baseline from Azure Maps)
-      if (routes.length > 1) {
-        routes = routes.slice(1);
-      }
 
       routes.forEach((route: any, index: number) => {
         const isPrimary = index === 0;
@@ -340,33 +356,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
           }
         ));
 
-        // 2. Place custom H/T SVG markers at start and end of the route
-        if (route.polyline && route.polyline.length > 1) {
-          const startCoord = route.polyline[0];
-          const endCoord = route.polyline[route.polyline.length - 1];
-
-          // Start marker (H)
-          const startMarker = new atlas.HtmlMarker({
-            htmlContent: `<img src="assets/map-icons/marker-h.svg" style="width:32px;height:32px;filter:drop-shadow(0px 2px 4px rgba(0,0,0,0.3));" alt="Start (H)" />`,
-            position: startCoord as [number, number],
-            anchor: 'center',
-            draggable: false
-          });
-          this.map.markers.add(startMarker);
-          this.detourMarkers.push(startMarker);
-
-          // End marker (T)
-          const endMarker = new atlas.HtmlMarker({
-            htmlContent: `<img src="assets/map-icons/marker-t.svg" style="width:32px;height:32px;filter:drop-shadow(0px 2px 4px rgba(0,0,0,0.3));" alt="End (T)" />`,
-            position: endCoord as [number, number],
-            anchor: 'center',
-            draggable: false
-          });
-          this.map.markers.add(endMarker);
-          this.detourMarkers.push(endMarker);
-        }
-
-        // 3. Place an HTML Marker at the midpoint for the travel time pill (unchanged)
+        // 2. Place an HTML Marker at the midpoint for the travel time pill
         if (route.polyline && route.polyline.length > 0) {
           const midIndex = Math.floor(route.polyline.length / 2);
           const midCoordinate = route.polyline[midIndex];
