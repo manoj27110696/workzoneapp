@@ -460,7 +460,8 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
 
   private getRoutePath(project: RoadworkProject): [number, number][] | null {
     if (project && Array.isArray(project.routePath) && project.routePath.length > 1) {
-      return project.routePath.map((pt: any) => [pt.lng, pt.lat]);
+      // routePath items are [lng, lat] tuples from the API — use index access, not .lng/.lat
+      return project.routePath.map((pt: any) => [pt[0] ?? pt.lng, pt[1] ?? pt.lat] as [number, number]);
     }
     // Fallback: use head/tail coords so the routing API is always invoked
     if (project?.headLng != null && project?.headLat != null &&
