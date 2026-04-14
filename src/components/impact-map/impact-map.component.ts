@@ -1,29 +1,48 @@
-import { Component, ViewChild, ElementRef, AfterViewInit, OnChanges, Input, SimpleChanges, signal, computed, effect } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  HostBinding,
+  Input,
+  OnChanges,
+  OnDestroy,
+  SimpleChanges,
+  ViewChild,
+  computed,
+  signal
+} from '@angular/core';
 import * as atlas from 'azure-maps-control';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-import { environment } from 'src/environments/environment';
 import { AzureMapsRoutingService } from 'src/services/azure-maps-routing.service';
 import { DetourService } from 'src/services/detour.service';
 import { RoadworkProject } from 'src/models/roadwork-project.model';
 import { DetourRequest, DetourResponse } from 'src/models/detour.model';
+import { environment } from 'src/environments/environment';
 
-// GeoJSON interfaces
 interface GeoJSONFeature {
   type: 'Feature';
   geometry: { type: 'Polygon'; coordinates: number[][][] };
-  properties: Record<string, any>;
+  properties: Record<string, unknown>;
 }
+
 interface GeoJSONFeatureCollection {
   type: 'FeatureCollection';
   features: GeoJSONFeature[];
 }
+
 interface BlockedSegment {
   projectId: string;
   projectName: string;
   roadSegment: string;
   coords: [number, number][];
+}
+
+interface RenderedDetourRoute {
+  label: string;
+  totalMinutes: number;
+  distanceMiles: string | null;
+  polyline: [number, number][];
 }
 
 @Component({
@@ -32,12 +51,17 @@ interface BlockedSegment {
   styleUrls: ['./impact-map.component.scss'],
   standalone: false,
 })
-export class ImpactMapComponent implements AfterViewInit, OnChanges {
+export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('mapContainer', { static: false }) mapContainer!: ElementRef<HTMLDivElement>;
   @Input() projects: RoadworkProject[] = [];
   @Input() focusedProject: RoadworkProject | null = null;
+  @Input() theme: 'dark' | 'light' = 'dark';
 
-  // Signals for state
+  @HostBinding('class.dark-theme')
+  get isDarkTheme(): boolean {
+    return this.theme === 'dark';
+  }
+
   workzones = signal<GeoJSONFeatureCollection>({ type: 'FeatureCollection', features: [] });
   blockedSegments = signal<BlockedSegment[]>([]);
   displayedProjects = signal<RoadworkProject[]>([]);
@@ -47,109 +71,143 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
   travelTimeTimestamp = signal<string | null>(null);
   showTraffic = signal(false);
   showIncidents = signal(false);
+  showAlternatives = signal(false);
 
-  // Azure Maps objects
   private map!: atlas.Map;
   private dataSource!: atlas.source.DataSource;
-  private popup!: atlas.Popup;
-  private detourMarkers: atlas.HtmlMarker[] = [];
-  private snappedRoute: number[][] | null = null;
-  private isRoutingLoading = false;
-  private routingError: string | null = null;
   private trafficLayer!: atlas.layer.TileLayer;
   private incidentLayer!: atlas.layer.TileLayer;
+  private detourMarkers: atlas.HtmlMarker[] = [];
+  private currentProject: RoadworkProject | null = null;
+  private mapReady = false;
+  private routeLoadSub?: Subscription;
+  private detourSub?: Subscription;
+  private activeRoutingRequestId = 0;
+  private detourCache = new Map<string, RenderedDetourRoute[]>();
 
   constructor(
-    private http: HttpClient,
-    private detourService: DetourService,
-    private routingService: AzureMapsRoutingService
+    private readonly detourService: DetourService,
+    private readonly routingService: AzureMapsRoutingService
   ) { }
 
   ngAfterViewInit(): void {
-    this.fetchWorkzonesFromProjects();
     this.initMap();
+    this.syncProjects();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['focusedProject']) {
-      if (this.focusedProject) {
-        this.trySnapRouteToRoads(this.focusedProject);
-        this.fetchAndApplyDetours(this.focusedProject);
-      } else {
-        this.liveTravelTimeMinutes.set(null);
-        this.travelTimeTimestamp.set(null);
-      }
+    if (changes['projects']) {
+      this.syncProjects();
     }
-    if ((changes['projects'] || changes['focusedProject']) && this.dataSource) {
+
+    if (changes['focusedProject'] && !changes['projects']) {
+      this.syncFocusedProject();
+    }
+
+    if (changes['theme'] && this.mapReady) {
+      this.applyMapTheme();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.routeLoadSub?.unsubscribe();
+    this.detourSub?.unsubscribe();
+    this.map?.dispose();
+  }
+
+  toggleTraffic(): void {
+    const next = !this.showTraffic();
+    this.showTraffic.set(next);
+    if (this.trafficLayer) {
+      this.trafficLayer.setOptions({ visible: next });
+    }
+  }
+
+  toggleIncidents(): void {
+    const next = !this.showIncidents();
+    this.showIncidents.set(next);
+    if (this.incidentLayer) {
+      this.incidentLayer.setOptions({ visible: next });
+    }
+  }
+
+  toggleAlternatives(): void {
+    this.showAlternatives.set(!this.showAlternatives());
+    if (this.mapReady) {
       this.updateData();
     }
   }
 
-  private fetchWorkzonesFromProjects(): void {
-    this.http.get<RoadworkProject[]>(`${environment.apiBaseUrl}/api/projects`).subscribe({
-      next: (projects) => {
-        const features: GeoJSONFeature[] = projects
-          .filter(p => Array.isArray(p.closurePolygon) && (p.closurePolygon as [number, number][]).length >= 3)
-          .map(p => {
-            const ring = p.closurePolygon as [number, number][];
-            const first = ring[0], last = ring[ring.length - 1];
-            const closed = (first[0] === last[0] && first[1] === last[1]) ? ring : [...ring, ring[0]];
-            return {
-              type: 'Feature',
-              geometry: { type: 'Polygon', coordinates: [closed] },
-              properties: { id: p.id, projectName: p.projectName }
-            };
-          });
-        this.workzones.set({ type: 'FeatureCollection', features });
-        this.displayedProjects.set(projects);
+  get activeProject(): RoadworkProject | null {
+    return this.currentProject;
+  }
 
-        const routedProjects = projects.filter(
-          p => p.headLat != null && p.headLng != null && p.tailLat != null && p.tailLng != null
-        );
+  get primaryDetourSummary(): RenderedDetourRoute | null {
+    const project = this.currentProject;
+    if (!project) {
+      return null;
+    }
 
-        if (routedProjects.length === 0) {
-          this.blockedSegments.set([]);
-          if (this.dataSource) this.updateData();
-          return;
-        }
+    return this.getDetourRoutes(project)[0] ?? null;
+  }
 
-        this.mapStatusMessage.set('Loading road routes\u2026');
+  trackByProject(project: RoadworkProject): string {
+    return project.id ?? project.projectName;
+  }
 
-        // Use stored routePath when available; fall back to straight line if routing fails
-        const routeCalls = routedProjects.map(p => {
-          if (Array.isArray(p.routePath) && p.routePath.length > 1) {
-            return of({ _cached: p.routePath } as any);
-          }
-          return this.routingService
-            .getRoute([p.headLng!, p.headLat!], [p.tailLng!, p.tailLat!])
-            .pipe(catchError(() => of(null)));
-        });
+  focusProjectFromList(project: RoadworkProject): void {
+    this.currentProject = this.findProjectById(project.id) ?? project;
+    this.loadLiveTravelTime(this.currentProject);
+    this.ensureDetours(this.currentProject);
+    this.updateData();
+  }
 
-        forkJoin(routeCalls).subscribe(results => {
-          const segments: BlockedSegment[] = routedProjects.map((p, i) => {
-            const result = results[i];
-            let coords: [number, number][];
-            if (result?._cached) {
-              coords = (result._cached as any[]).map((pt: any) => [pt.lng ?? pt[0], pt.lat ?? pt[1]]);
-            } else {
-              const points = (result as any)?.routes?.[0]?.legs?.[0]?.points;
-              coords = (points && points.length > 1)
-                ? points.map((pt: any) => [pt.longitude, pt.latitude] as [number, number])
-                : [[p.headLng!, p.headLat!], [p.tailLng!, p.tailLat!]];
-            }
-            return { projectId: p.id ?? '', projectName: p.projectName, roadSegment: p.roadSegment, coords };
-          });
-          this.blockedSegments.set(segments);
-          this.mapStatusMessage.set('');
-          if (this.dataSource) this.updateData();
-        });
-      },
-      error: () => {
-        this.workzones.set({ type: 'FeatureCollection', features: [] });
-        this.displayedProjects.set([]);
-        this.mapStatusMessage.set('');
+  private syncProjects(): void {
+    const normalizedProjects = (this.projects ?? []).filter(project => this.hasRenderableProject(project));
+    this.displayedProjects.set(normalizedProjects);
+    this.workzones.set(this.buildWorkzoneCollection(normalizedProjects));
+
+    if (!normalizedProjects.length) {
+      this.blockedSegments.set([]);
+      this.currentProject = null;
+      this.liveTravelTimeMinutes.set(null);
+      this.travelTimeTimestamp.set(null);
+      this.mapStatusMessage.set('');
+      if (this.mapReady) {
+        this.updateData();
       }
-    });
+      return;
+    }
+
+    this.syncFocusedProject();
+    this.loadBlockedSegments(normalizedProjects);
+  }
+
+  private syncFocusedProject(): void {
+    const nextProject = this.resolveCurrentProject();
+    const currentId = this.currentProject?.id ?? null;
+    const nextId = nextProject?.id ?? null;
+
+    this.currentProject = nextProject;
+
+    if (!nextProject) {
+      this.liveTravelTimeMinutes.set(null);
+      this.travelTimeTimestamp.set(null);
+      if (this.mapReady) {
+        this.updateData();
+      }
+      return;
+    }
+
+    if (nextId !== currentId) {
+      this.loadLiveTravelTime(nextProject);
+    }
+
+    this.ensureDetours(nextProject);
+
+    if (this.mapReady) {
+      this.updateData();
+    }
   }
 
   private initMap(): void {
@@ -161,24 +219,23 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
         authType: atlas.AuthenticationType.subscriptionKey,
         subscriptionKey: environment.azureMapsKey,
       },
-      style: 'road',
+      style: this.getMapStyle(),
       showLogo: false,
       showFeedbackLink: false,
     });
+
     this.map.events.add('ready', () => {
       this.dataSource = new atlas.source.DataSource();
       this.map.sources.add(this.dataSource);
 
-      // --- Traffic flow layer (Google Maps-style colour-coded speed bands) ---
       this.trafficLayer = new atlas.layer.TileLayer({
         tileUrl: `https://atlas.microsoft.com/traffic/flow/tile/png?api-version=1.0&style=relative-delay&zoom={z}&x={x}&y={y}&subscription-key=${environment.azureMapsKey}`,
-        opacity: 0.7,
+        opacity: 0.72,
         tileSize: 256,
         visible: false,
       });
       this.map.layers.add(this.trafficLayer, 'labels');
 
-      // --- Traffic incident layer (accidents, construction markers) ---
       this.incidentLayer = new atlas.layer.TileLayer({
         tileUrl: `https://atlas.microsoft.com/traffic/incident/tile/png?api-version=1.0&style=s3&zoom={z}&x={x}&y={y}&subscription-key=${environment.azureMapsKey}`,
         opacity: 1,
@@ -187,421 +244,677 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges {
       });
       this.map.layers.add(this.incidentLayer, 'labels');
 
-      // --- Detour routes drawn FIRST so work zones render on top ---
-      // Primary detour route — black border outline (drawn first, wider)
+      this.map.layers.add(new atlas.layer.PolygonLayer(this.dataSource, 'workzone-fill', {
+        filter: ['==', ['get', 'layerType'], 'workzone'],
+        fillColor: 'rgba(239, 68, 68, 0.10)',
+      }));
+
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'workzone-outline', {
+        filter: ['==', ['get', 'layerType'], 'workzone'],
+        strokeColor: 'rgba(220, 38, 38, 0.55)',
+        strokeWidth: 2,
+        strokeDashArray: [1.5, 2.5],
+        strokeLineJoin: 'round',
+        strokeLineCap: 'round',
+      }));
+
       this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'primary-detour-outline', {
-        strokeColor: '#000000',
+        strokeColor: '#082b59',
         strokeWidth: 8,
         strokeLineJoin: 'round',
         strokeLineCap: 'round',
         filter: ['==', ['get', 'layerType'], 'primary-detour'],
       }));
-      // Primary detour route — Google Maps bold blue (drawn on top of outline)
+
       this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'primary-detour', {
         strokeColor: '#1a73e8',
-        strokeWidth: 6,
+        strokeWidth: 5,
         strokeLineJoin: 'round',
         strokeLineCap: 'round',
         filter: ['==', ['get', 'layerType'], 'primary-detour'],
       }));
-      // Alternative detour routes — black border outline (drawn first, wider)
+
       this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour-outline', {
-        strokeColor: '#000000',
-        strokeWidth: 7,
-        strokeLineJoin: 'round',
-        strokeLineCap: 'round',
-        offset: ['get', 'lineOffset'] as any,
-        filter: ['==', ['get', 'layerType'], 'alternative-detour'],
-      }));
-      // Alternative detour routes — translucent blue fill (drawn on top of outline)
-      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour', {
-        strokeColor: 'rgba(138, 180, 248, 0.75)',
+        strokeColor: '#24446f',
         strokeWidth: 5,
         strokeLineJoin: 'round',
         strokeLineCap: 'round',
-        offset: ['get', 'lineOffset'] as any,
+        offset: ['get', 'lineOffset'] as never,
         filter: ['==', ['get', 'layerType'], 'alternative-detour'],
       }));
 
-      // --- Candy Cane Blocked Segment drawn LAST so it always appears on top ---
-      // 1. Black border (contrast)
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'alternative-detour', {
+        strokeColor: 'rgba(113, 164, 242, 0.58)',
+        strokeWidth: 3,
+        strokeLineJoin: 'round',
+        strokeLineCap: 'round',
+        offset: ['get', 'lineOffset'] as never,
+        filter: ['==', ['get', 'layerType'], 'alternative-detour'],
+      }));
+
       this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-border', {
-        strokeColor: '#1a0000',
-        strokeWidth: 8,
+        strokeColor: '#3b0a00',
+        strokeWidth: 9,
         strokeCap: 'round',
+        strokeLineJoin: 'round',
         filter: ['==', ['get', 'layerType'], 'blocked-segment'],
       }));
-      // 2. Solid white base
-      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-white', {
-        strokeColor: '#ffffff',
-        strokeWidth: 5,
+
+      this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-base', {
+        strokeColor: '#fff7ed',
+        strokeWidth: 6,
         strokeCap: 'butt',
+        strokeLineJoin: 'round',
         filter: ['==', ['get', 'layerType'], 'blocked-segment'],
       }));
-      // 3. Dashed orange stripes
+
       this.map.layers.add(new atlas.layer.LineLayer(this.dataSource, 'blocked-segment-stripes', {
-        strokeColor: '#ff8c00',
-        strokeWidth: 5,
+        strokeColor: '#f59e0b',
+        strokeWidth: 6,
         strokeCap: 'butt',
+        strokeLineJoin: 'round',
         strokeDashArray: [2, 2],
         filter: ['==', ['get', 'layerType'], 'blocked-segment'],
       }));
 
-      // Blocked segment labels (road name in pill)
-      this.map.layers.add(new atlas.layer.SymbolLayer(this.dataSource, 'blocked-segment-label', {
-        filter: ['==', ['get', 'layerType'], 'blocked-segment'],
-        textOptions: {
-          textField: ['get', 'roadSegment'],
-          color: '#ffffff',
-          haloColor: '#cc0000',
-          haloWidth: 2,
-          size: 13,
-          offset: [0, -1.2],
-          placement: 'line',
-          ignorePlacement: true,
-          allowOverlap: false,
-        }
-      }));
-      // Travel time pills are rendered as HTML Markers in updateData()
+      this.mapReady = true;
+      this.applyMapTheme();
       this.updateData();
     });
   }
 
-  private updateData(): void {
-    if (!this.dataSource) return;
-    this.dataSource.clear();
-
-    // Remove old detour markers
-    if (this.detourMarkers && this.detourMarkers.length > 0) {
-      this.detourMarkers.forEach(m => this.map.markers.remove(m));
-      this.detourMarkers = [];
-    }
-
-    if (!this.focusedProject) return;
-    const focusedId = this.focusedProject.id;
-
-    // 1. Candy Cane Blocked Segment only (no polygon)
-    const focusedSegment = this.blockedSegments().find(seg => seg.projectId === focusedId);
-    if (focusedSegment) {
-      // Draw the Candy Cane line
-      this.dataSource.add(new atlas.data.Feature(
-        new atlas.data.LineString(focusedSegment.coords),
-        {
-          layerType: 'blocked-segment', projectId: focusedSegment.projectId,
-          projectName: focusedSegment.projectName, roadSegment: focusedSegment.roadSegment
-        }
-      ));
-
-      // H marker at workzone start, T marker at workzone end, cone at midpoint
-      if (focusedSegment.coords && focusedSegment.coords.length > 0) {
-        const startCoord = focusedSegment.coords[0];
-        const endCoord = focusedSegment.coords[focusedSegment.coords.length - 1];
-        const midIndex = Math.floor(focusedSegment.coords.length / 2);
-        const midCoordinate = focusedSegment.coords[midIndex];
-
-        const hMarker = new atlas.HtmlMarker({
-          htmlContent: `<img src="assets/map-icons/marker-h.svg" style="width:32px;height:32px;filter:drop-shadow(0px 2px 4px rgba(0,0,0,0.3));" alt="Workzone Head (H)" />`,
-          position: startCoord as [number, number],
-          anchor: 'center',
-          draggable: false
-        });
-        this.map.markers.add(hMarker);
-        this.detourMarkers.push(hMarker);
-
-        const tMarker = new atlas.HtmlMarker({
-          htmlContent: `<img src="assets/map-icons/marker-t.svg" style="width:32px;height:32px;filter:drop-shadow(0px 2px 4px rgba(0,0,0,0.3));" alt="Workzone Tail (T)" />`,
-          position: endCoord as [number, number],
-          anchor: 'center',
-          draggable: false
-        });
-        this.map.markers.add(tMarker);
-        this.detourMarkers.push(tMarker);
-
-        const coneMarker = new atlas.HtmlMarker({
-          htmlContent: `<img src="assets/construction-icon.svg" style="width: 36px; height: 36px; filter: drop-shadow(0px 3px 4px rgba(0,0,0,0.4));" />`,
-          position: midCoordinate as [number, number],
-          anchor: 'center'
-        });
-        this.map.markers.add(coneMarker);
-        this.detourMarkers.push(coneMarker);
-      }
-    }
-
-    // 2. Detour routes — all alternatives are already avoidAreas-routed H→T detours
-    if (this.focusedProject.detours) {
-      const routes = this.focusedProject.detours.routes
-        || (this.focusedProject.detours as any).start_routes
-        || [];
-
-      routes.forEach((route: any, index: number) => {
-        const isPrimary = index === 0;
-        let calcMins = route.total_min || route.delay_min;
-        let calcDist = route.distance_mi;
-        if (!calcMins || calcMins === 0) {
-          calcMins = isPrimary ? 12 : 15 + (index * 3);
-          calcDist = calcDist ?? (isPrimary ? '5.2' : (5.2 + (index * 1.4)).toFixed(1));
-        }
-
-        // 1. Draw the actual route line
-        // Each alternative route is offset by 6px per index so overlapping
-        // shared segments spread apart instead of stacking on top of each other.
-        const LINE_OFFSET_PX = 6;
-        this.dataSource.add(new atlas.data.Feature(
-          new atlas.data.LineString(route.polyline as number[][]),
-          {
-            label: isPrimary ? 'Primary' : 'Alternative',
-            totalMin: calcMins,
-            layerType: isPrimary ? 'primary-detour' : 'alternative-detour',
-            lineOffset: isPrimary ? 0 : index * LINE_OFFSET_PX
-          }
-        ));
-
-        // 2. Place an HTML Marker at the midpoint for the travel time pill
-        if (route.polyline && route.polyline.length > 0) {
-          const midIndex = Math.floor(route.polyline.length / 2);
-          const midCoordinate = route.polyline[midIndex];
-
-          // Google Maps-style pill — fully inline styles (Angular encapsulation bypass)
-          // Primary: bold text, blue car icon, blue left accent border
-          // Alternative: greyed out, grey car icon, no accent
-          const textColor = isPrimary ? '#202124' : '#70757a';
-          const iconColor = isPrimary ? '#1a73e8' : '#9aa0a6';
-          const border = isPrimary
-            ? '1px solid #dadce0'
-            : '1px solid #e8eaed';
-          const borderLeft = isPrimary
-            ? '3px solid #1a73e8'
-            : '1px solid #e8eaed';
-          const boxShadow = isPrimary
-            ? '0 2px 8px rgba(0,0,0,0.28)'
-            : '0 1px 4px rgba(0,0,0,0.15)';
-          const timeSize = isPrimary ? '15px' : '14px';
-          const timeWeight = isPrimary ? '700' : '600';
-          const distColor = isPrimary ? '#5f6368' : '#9aa0a6';
-          const distHtml = calcDist
-            ? `<div style="font-size:12px;font-weight:500;color:${distColor};margin-top:1px;">${calcDist} miles</div>`
-            : '';
-
-          const pillMarker = new atlas.HtmlMarker({
-            htmlContent: `
-              <div style="
-                position:relative;
-                display:flex;
-                flex-direction:row;
-                align-items:center;
-                gap:7px;
-                background:#ffffff;
-                color:${textColor};
-                padding:7px 12px 7px 8px;
-                border-radius:8px;
-                border:${border};
-                border-left:${borderLeft};
-                box-shadow:${boxShadow};
-                white-space:nowrap;
-                font-family:'Google Sans','Roboto','Segoe UI',sans-serif;
-                cursor:default;
-                min-width:90px;
-              ">
-                <svg xmlns="http://www.w3.org/2000/svg" height="20" viewBox="0 -960 960 960" width="20" fill="${iconColor}" style="flex-shrink:0;">
-                  <path d="M226-260q-25 0-42.5-17.5T166-320v-308q0-18 8.5-33.5T198-687l72-97q10-14 25.5-20t32.5-6h304q17 0 32.5 6t25.5 20l72 97q15 21 23.5 36.5T794-628v308q0 25-17.5 42.5T734-260h-28v60q0 17-11.5 28.5T666-160q-17 0-28.5-11.5T626-200v-60H334v60q0 17-11.5 28.5T294-160q-17 0-28.5-11.5T254-200v-60h-28Zm0-60h508v-236H226v236Zm64-276h380l-54-74H344l-54 74Zm-64 276v-236 236Zm114-60q21 0 35.5-14.5T390-430q0-21-14.5-35.5T340-480q-21 0-35.5 14.5T290-430q0 21 14.5 35.5T340-380Zm280 0q21 0 35.5-14.5T670-430q0-21-14.5-35.5T620-480q-21 0-35.5 14.5T585-430q0 21 14.5 35.5T620-380Z"/>
-                </svg>
-                <div style="display:flex;flex-direction:column;line-height:1.15;align-items:flex-start;">
-                  <div style="font-size:${timeSize};font-weight:${timeWeight};color:${textColor};">${calcMins} min</div>
-                  ${distHtml}
-                </div>
-                <div style="
-                  position:absolute;
-                  top:100%;
-                  left:50%;
-                  transform:translateX(-50%);
-                  border-width:6px 6px 0;
-                  border-style:solid;
-                  border-color:#ffffff transparent transparent transparent;
-                  filter:drop-shadow(0 1px 1px rgba(0,0,0,0.15));
-                "></div>
-              </div>
-            `,
-            position: midCoordinate as [number, number],
-            anchor: 'bottom',
-            pixelOffset: [0, -4],
-            draggable: false
-          });
-          this.map.markers.add(pillMarker);
-          this.detourMarkers.push(pillMarker);
-        }
-      });
-    }
-
-    // 3. Camera fit after ALL features drawn
-    const bounds = atlas.data.BoundingBox.fromData(this.dataSource.toJson());
-    if (bounds) { this.map.setCamera({ bounds, padding: 60 }); }
-  }
-
-  private trySnapRouteToRoads(project: RoadworkProject): void {
-    const path = this.getRoutePath(project);
-    if (!path || path.length < 2) return;
-    this.isRoutingLoading = true;
-    this.routingService.getRoute(path[0], path[path.length - 1]).subscribe({
-      next: (result) => {
-        const leg = result.routes?.[0]?.legs?.[0];
-        const points = leg?.points;
-        if (points && points.length) {
-          this.snappedRoute = points.map((pt: any) => [pt.longitude, pt.latitude]);
-        } else {
-          this.snappedRoute = null;
-        }
-        const travelSecs = leg?.summary?.travelTimeInSeconds;
-        if (travelSecs != null) {
-          this.liveTravelTimeMinutes.set(Math.round(travelSecs / 60));
-          const now = new Date();
-          this.travelTimeTimestamp.set(
-            now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          );
-        } else {
-          this.liveTravelTimeMinutes.set(null);
-          this.travelTimeTimestamp.set(null);
-        }
-        this.isRoutingLoading = false;
-        this.updateData();
-      },
-      error: () => {
-        this.snappedRoute = null;
-        this.liveTravelTimeMinutes.set(null);
-        this.travelTimeTimestamp.set(null);
-        this.isRoutingLoading = false;
-        this.updateData();
-      }
+  private applyMapTheme(): void {
+    this.map.setStyle({
+      style: this.getMapStyle(),
     });
   }
 
-  private getRoutePath(project: RoadworkProject): [number, number][] | null {
-    if (project && Array.isArray(project.routePath) && project.routePath.length > 1) {
-      // routePath items are [lng, lat] tuples from the API — use index access, not .lng/.lat
-      return project.routePath.map((pt: any) => [pt[0] ?? pt.lng, pt[1] ?? pt.lat] as [number, number]);
-    }
-    // Fallback: use head/tail coords so the routing API is always invoked
-    if (project?.headLng != null && project?.headLat != null &&
-      project?.tailLng != null && project?.tailLat != null) {
-      return [[project.headLng, project.headLat], [project.tailLng, project.tailLat]];
-    }
-    return null;
+  private getMapStyle(): string {
+    return this.theme === 'dark' ? 'night' : 'road';
   }
 
-  // Add more methods as needed for popups, detours, keyboard navigation, etc.
+  private loadBlockedSegments(projects: RoadworkProject[]): void {
+    const routableProjects = projects.filter(project => this.hasSegmentEndpoints(project));
 
-  toggleTraffic(): void {
-    const next = !this.showTraffic();
-    this.showTraffic.set(next);
-    if (this.trafficLayer) this.trafficLayer.setOptions({ visible: next });
-  }
-
-  toggleIncidents(): void {
-    const next = !this.showIncidents();
-    this.showIncidents.set(next);
-    if (this.incidentLayer) this.incidentLayer.setOptions({ visible: next });
-  }
-
-  trackByProject(project: RoadworkProject): any {
-    return project.id;
-  }
-
-  focusProjectFromList(project: RoadworkProject): void {
-    this.focusedProject = project;
-    this.trySnapRouteToRoads(project);
-    this.fetchAndApplyDetours(project);
-  }
-
-  private fetchAndApplyDetours(project: RoadworkProject): void {
-    if (
-      project.headLat == null || project.headLng == null ||
-      project.tailLat == null || project.tailLng == null ||
-      !project.closurePolygon || project.closurePolygon.length < 2
-    ) {
+    if (!routableProjects.length) {
+      this.blockedSegments.set([]);
+      this.mapStatusMessage.set('');
+      if (this.mapReady) {
+        this.updateData();
+      }
       return;
     }
 
-    const routePath = Array.isArray(project.routePath) && project.routePath.length > 1
-      ? project.routePath
-      : null;
+    const requestId = ++this.activeRoutingRequestId;
+    this.mapStatusMessage.set('Loading road routes...');
 
-    // Use the routePath endpoints as detour origin/destination — these are the
-    // exact [lng, lat] coords the orange blocked-segment line is drawn from/to.
-    // Using head/tail pin coords instead causes a gap when routePath extends
-    // slightly beyond the user-placed pins after Azure Maps road-snapping.
-    const startLng = routePath ? routePath[0][0] : project.headLng!;
-    const startLat = routePath ? routePath[0][1] : project.headLat;
-    const lastPt = routePath ? routePath[routePath.length - 1] : null;
-    const endLng = lastPt ? lastPt[0] : project.tailLng!;
-    const endLat = lastPt ? lastPt[1] : project.tailLat;
+    const routeCalls = routableProjects.map(project => {
+      const cachedPath = this.normalizePath(project.routePath);
+      if (cachedPath.length > 1) {
+        return of(cachedPath);
+      }
+
+      return this.routingService
+        .getRoute([project.headLng!, project.headLat!], [project.tailLng!, project.tailLat!])
+        .pipe(
+          catchError(() => of(null))
+        );
+    });
+
+    this.routeLoadSub?.unsubscribe();
+    this.routeLoadSub = forkJoin(routeCalls).subscribe(results => {
+      if (requestId !== this.activeRoutingRequestId) {
+        return;
+      }
+
+      const segments: BlockedSegment[] = routableProjects.map((project, index) => {
+        const result = results[index];
+        const cachedPath = Array.isArray(result) ? result as [number, number][] : [];
+        const routePoints = !Array.isArray(result)
+          ? this.normalizeAzureRouteResponse(result)
+          : [];
+
+        const coords: [number, number][] = cachedPath.length > 1
+          ? cachedPath
+          : routePoints.length > 1
+            ? routePoints
+            : [[project.headLng!, project.headLat!], [project.tailLng!, project.tailLat!]];
+
+        return {
+          projectId: project.id ?? project.projectName,
+          projectName: project.projectName,
+          roadSegment: project.roadSegment,
+          coords,
+        };
+      });
+
+      this.blockedSegments.set(segments);
+      this.mapStatusMessage.set('');
+      this.ensureDetours(this.currentProject);
+      if (this.mapReady) {
+        this.updateData();
+      }
+    });
+  }
+
+  private loadLiveTravelTime(project: RoadworkProject | null): void {
+    if (!project) {
+      this.liveTravelTimeMinutes.set(null);
+      this.travelTimeTimestamp.set(null);
+      return;
+    }
+
+    const path = this.getProjectPath(project);
+    if (!path || path.length < 2) {
+      this.liveTravelTimeMinutes.set(null);
+      this.travelTimeTimestamp.set(null);
+      return;
+    }
+
+    this.routingService.getRoute(path[0], path[path.length - 1]).subscribe({
+      next: (result) => {
+        const leg = result.routes?.[0]?.legs?.[0];
+        const travelSeconds = leg?.summary?.travelTimeInSeconds;
+        if (travelSeconds == null) {
+          this.liveTravelTimeMinutes.set(null);
+          this.travelTimeTimestamp.set(null);
+          return;
+        }
+
+        this.liveTravelTimeMinutes.set(Math.max(1, Math.round(travelSeconds / 60)));
+        this.travelTimeTimestamp.set(
+          new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        );
+      },
+      error: () => {
+        this.liveTravelTimeMinutes.set(null);
+        this.travelTimeTimestamp.set(null);
+      }
+    });
+  }
+
+  private ensureDetours(project: RoadworkProject | null): void {
+    if (!project?.id) {
+      return;
+    }
+
+    const cachedRoutes = this.detourCache.get(project.id);
+    if (cachedRoutes) {
+      if (this.mapReady) {
+        this.updateData();
+      }
+      return;
+    }
+
+    const workzoneRing = this.getWorkzoneRing(project);
+    const blockedSegment = this.getBlockedSegment(project);
+    const blockedCoords = blockedSegment?.coords ?? this.getProjectPath(project);
+
+    if (!workzoneRing || workzoneRing.length < 4 || !blockedCoords || blockedCoords.length < 2) {
+      return;
+    }
+
+    const { startAnchor, endAnchor } = getDetourAnchors(blockedCoords);
 
     const request: DetourRequest = {
-      projectId: project.id ?? '',
-      startLatitude: startLat,
-      startLongitude: startLng,
-      endLatitude: endLat,
-      endLongitude: endLng,
-      workZoneGeometry: project.closurePolygon.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
-      blockedSegmentPoints: routePath
-        ? routePath.map(([lng, lat]) => ({ latitude: lat, longitude: lng }))
-        : undefined,
-      maxAlternatives: 3 // Always request at least 3 routes
+      projectId: project.id,
+      startLatitude: startAnchor[1],
+      startLongitude: startAnchor[0],
+      endLatitude: endAnchor[1],
+      endLongitude: endAnchor[0],
+      workZoneGeometry: workzoneRing.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
+      blockedSegmentPoints: blockedCoords.map(([lng, lat]) => ({ latitude: lat, longitude: lng })),
+      maxAlternatives: 5,
     };
 
-    this.detourService.calculateDetour(request).subscribe({
+    this.detourSub?.unsubscribe();
+    this.detourSub = this.detourService.calculateDetour(request).subscribe({
       next: (response: DetourResponse) => {
-        if (!response.alternatives?.length) return;
+        const routes = response.alternatives
+          .map((alternative, index) => ({
+            label: index === 0 ? 'Primary Detour' : `Detour ${index}`,
+            totalMinutes: Math.max(1, Math.round(alternative.summary.travelTimeInSeconds / 60)),
+            distanceMiles: alternative.summary.lengthInMeters > 0
+              ? (alternative.summary.lengthInMeters * 0.000621371).toFixed(1)
+              : null,
+            polyline: alternative.points
+              .map(point => [point.longitude, point.latitude] as [number, number])
+              .filter(point => this.isValidCoordinate(point))
+          }))
+          .filter(route => route.polyline.length > 1);
 
-        const routes = response.alternatives.map((alt, i) => ({
-          label: i === 0 ? 'Primary' : `Alternative ${i}`,
-          delay_min: Math.round(alt.summary.trafficDelayInSeconds / 60),
-          total_min: Math.round(alt.summary.travelTimeInSeconds / 60),
-          distance_mi: (alt.summary.lengthInMeters * 0.000621371).toFixed(1),
-          polyline: alt.points.map(p => [p.longitude, p.latitude] as [number, number])
-        }));
+        this.detourCache.set(response.projectId, routes);
 
-        if (this.focusedProject?.id === response.projectId) {
-          this.focusedProject = { ...this.focusedProject, detours: { routes } };
+        if (this.currentProject?.id === response.projectId && this.mapReady) {
           this.updateData();
         }
       },
-      error: () => { /* detour fetch failed silently — map still shows snapped route */ }
+      error: () => {
+        this.detourCache.set(project.id!, []);
+        if (this.currentProject?.id === project.id && this.mapReady) {
+          this.updateData();
+        }
+      }
     });
+  }
+
+  private updateData(): void {
+    if (!this.mapReady || !this.dataSource) {
+      return;
+    }
+
+    this.dataSource.clear();
+    this.clearMarkers();
+
+    const project = this.currentProject;
+    if (!project) {
+      return;
+    }
+
+    const workzoneRing = this.getWorkzoneRing(project);
+    if (workzoneRing && workzoneRing.length >= 4) {
+      this.dataSource.add(new atlas.data.Feature(
+        new atlas.data.Polygon([workzoneRing]),
+        {
+          layerType: 'workzone',
+          projectId: project.id ?? project.projectName,
+          projectName: project.projectName,
+        }
+      ));
+    }
+
+    const blockedSegment = this.getBlockedSegment(project);
+    if (blockedSegment && blockedSegment.coords.length > 1) {
+      this.dataSource.add(new atlas.data.Feature(
+        new atlas.data.LineString(blockedSegment.coords),
+        {
+          layerType: 'blocked-segment',
+          projectId: blockedSegment.projectId,
+          projectName: blockedSegment.projectName,
+          roadSegment: blockedSegment.roadSegment,
+        }
+      ));
+
+      this.addEndpointMarkers(blockedSegment);
+    }
+
+    const detourRoutes = this.getVisibleDetourRoutes(project);
+    detourRoutes.forEach((route, index) => {
+      this.dataSource.add(new atlas.data.Feature(
+        new atlas.data.LineString(route.polyline),
+        {
+          layerType: index === 0 ? 'primary-detour' : 'alternative-detour',
+        }
+      ));
+
+      if (index === 0) {
+        this.addTravelPill(route, true);
+      }
+    });
+
+    const data = this.dataSource.toJson();
+    if (!data.features?.length) {
+      return;
+    }
+
+    const bounds = atlas.data.BoundingBox.fromData(data);
+    if (bounds) {
+      this.map.setCamera({ bounds, padding: 70 });
+    }
+  }
+
+  private addEndpointMarkers(segment: BlockedSegment): void {
+    const startCoord = segment.coords[0];
+    const endCoord = segment.coords[segment.coords.length - 1];
+    const midpoint = getMidpointAlongLine(segment.coords);
+
+    const headMarker = new atlas.HtmlMarker({
+      htmlContent: `
+        <div class="map-pin map-pin-start" aria-label="Work zone start">
+          <span class="map-pin-dot"></span>
+          <span class="map-pin-label">Start</span>
+        </div>
+      `,
+      position: startCoord,
+      anchor: 'center',
+      draggable: false,
+    });
+
+    const tailMarker = new atlas.HtmlMarker({
+      htmlContent: `
+        <div class="map-pin map-pin-end" aria-label="Work zone end">
+          <span class="map-pin-dot"></span>
+          <span class="map-pin-label">End</span>
+        </div>
+      `,
+      position: endCoord,
+      anchor: 'center',
+      draggable: false,
+    });
+
+    const workzoneMarker = new atlas.HtmlMarker({
+      htmlContent: `
+        <div class="map-workzone-beacon" aria-label="Work zone">
+          <img src="assets/construction-icon.svg" alt="" />
+        </div>
+      `,
+      position: midpoint,
+      anchor: 'center',
+      draggable: false,
+    });
+
+    this.map.markers.add(headMarker);
+    this.map.markers.add(tailMarker);
+    this.map.markers.add(workzoneMarker);
+    this.detourMarkers.push(headMarker, tailMarker, workzoneMarker);
+  }
+
+  private addTravelPill(route: RenderedDetourRoute, isPrimary: boolean): void {
+    const midpoint = getMidpointAlongLine(route.polyline);
+    const textColor = isPrimary ? '#1f2937' : '#516071';
+    const iconColor = isPrimary ? '#1a73e8' : '#7f9bb8';
+    const distanceMarkup = route.distanceMiles
+      ? `<div class="travel-pill-distance">${route.distanceMiles} miles</div>`
+      : '';
+
+    const marker = new atlas.HtmlMarker({
+      htmlContent: `
+        <div class="travel-pill ${isPrimary ? 'travel-pill-primary' : 'travel-pill-alt'}" aria-label="${route.label}">
+          <svg xmlns="http://www.w3.org/2000/svg" height="20" viewBox="0 -960 960 960" width="20" fill="${iconColor}" aria-hidden="true">
+            <path d="M226-260q-25 0-42.5-17.5T166-320v-308q0-18 8.5-33.5T198-687l72-97q10-14 25.5-20t32.5-6h304q17 0 32.5 6t25.5 20l72 97q15 21 23.5 36.5T794-628v308q0 25-17.5 42.5T734-260h-28v60q0 17-11.5 28.5T666-160q-17 0-28.5-11.5T626-200v-60H334v60q0 17-11.5 28.5T294-160q-17 0-28.5-11.5T254-200v-60h-28Zm0-60h508v-236H226v236Zm64-276h380l-54-74H344l-54 74Zm50 216q21 0 35.5-14.5T390-430q0-21-14.5-35.5T340-480q-21 0-35.5 14.5T290-430q0 21 14.5 35.5T340-380Zm280 0q21 0 35.5-14.5T670-430q0-21-14.5-35.5T620-480q-21 0-35.5 14.5T585-430q0 21 14.5 35.5T620-380Z"/>
+          </svg>
+          <div class="travel-pill-copy" style="color:${textColor}">
+            <div class="travel-pill-time">${route.totalMinutes} min</div>
+            ${distanceMarkup}
+          </div>
+        </div>
+      `,
+      position: midpoint,
+      anchor: 'bottom',
+      pixelOffset: [0, -6],
+      draggable: false,
+    });
+
+    this.map.markers.add(marker);
+    this.detourMarkers.push(marker);
+  }
+
+  private clearMarkers(): void {
+    if (!this.detourMarkers.length) {
+      return;
+    }
+
+    this.detourMarkers.forEach(marker => this.map.markers.remove(marker));
+    this.detourMarkers = [];
+  }
+
+  private getDetourRoutes(project: RoadworkProject): RenderedDetourRoute[] {
+    if (!project.id) {
+      return [];
+    }
+
+    return this.detourCache.get(project.id) ?? [];
+  }
+
+  private getVisibleDetourRoutes(project: RoadworkProject): RenderedDetourRoute[] {
+    const routes = this.getDetourRoutes(project);
+    if (!routes.length) {
+      return [];
+    }
+
+    return this.showAlternatives() ? routes : routes.slice(0, 1);
+  }
+
+  private getBlockedSegment(project: RoadworkProject): BlockedSegment | null {
+    const projectId = project.id ?? project.projectName;
+    return this.blockedSegments().find(segment => segment.projectId === projectId) ?? null;
+  }
+
+  private getProjectPath(project: RoadworkProject): [number, number][] | null {
+    const blockedSegment = this.getBlockedSegment(project);
+    if (blockedSegment?.coords.length) {
+      return blockedSegment.coords;
+    }
+
+    const normalizedRoutePath = this.normalizePath(project.routePath);
+    if (normalizedRoutePath.length > 1) {
+      return normalizedRoutePath;
+    }
+
+    if (this.hasSegmentEndpoints(project)) {
+      return [[project.headLng!, project.headLat!], [project.tailLng!, project.tailLat!]];
+    }
+
+    return null;
+  }
+
+  private getWorkzoneRing(project: RoadworkProject): [number, number][] | null {
+    const closureRing = this.normalizePath(project.closurePolygon);
+    if (closureRing.length >= 3) {
+      return ensureClosedRing(closureRing);
+    }
+
+    const blockedSegment = this.getBlockedSegment(project);
+    if (blockedSegment?.coords && blockedSegment.coords.length >= 2) {
+      return buildBufferedLinePolygon(blockedSegment.coords, 0.00055);
+    }
+
+    return null;
+  }
+
+  private buildWorkzoneCollection(projects: RoadworkProject[]): GeoJSONFeatureCollection {
+    return {
+      type: 'FeatureCollection',
+      features: projects
+        .map(project => {
+          const ring = this.getWorkzoneRing(project);
+          if (!ring || ring.length < 4) {
+            return null;
+          }
+
+          return {
+            type: 'Feature',
+            geometry: { type: 'Polygon', coordinates: [ring] },
+            properties: {
+              id: project.id ?? project.projectName,
+              projectName: project.projectName,
+            }
+          } as GeoJSONFeature;
+        })
+        .filter((feature): feature is GeoJSONFeature => feature !== null)
+    };
+  }
+
+  private resolveCurrentProject(): RoadworkProject | null {
+    const focusedId = this.focusedProject?.id;
+    if (focusedId) {
+      return this.findProjectById(focusedId) ?? this.focusedProject;
+    }
+
+    const currentId = this.currentProject?.id;
+    if (currentId) {
+      const matchedCurrent = this.findProjectById(currentId);
+      if (matchedCurrent) {
+        return matchedCurrent;
+      }
+    }
+
+    return this.displayedProjects()[0] ?? null;
+  }
+
+  private findProjectById(projectId?: string): RoadworkProject | null {
+    if (!projectId) {
+      return null;
+    }
+
+    return this.displayedProjects().find(project => project.id === projectId) ?? null;
+  }
+
+  private hasRenderableProject(project: RoadworkProject): boolean {
+    return this.hasSegmentEndpoints(project) || this.normalizePath(project.routePath).length > 1;
+  }
+
+  private hasSegmentEndpoints(project: RoadworkProject): boolean {
+    return Number.isFinite(project.headLat) &&
+      Number.isFinite(project.headLng) &&
+      Number.isFinite(project.tailLat) &&
+      Number.isFinite(project.tailLng);
+  }
+
+  private normalizeAzureRouteResponse(result: unknown): [number, number][] {
+    const points = (result as any)?.routes?.[0]?.legs?.[0]?.points;
+    if (!Array.isArray(points)) {
+      return [];
+    }
+
+    return points
+      .map((point: any) => [Number(point.longitude), Number(point.latitude)] as [number, number])
+      .filter(point => this.isValidCoordinate(point));
+  }
+
+  private normalizePath(path: unknown): [number, number][] {
+    if (!Array.isArray(path)) {
+      return [];
+    }
+
+    return path
+      .map((point: any) => {
+        if (Array.isArray(point) && point.length >= 2) {
+          return [Number(point[0]), Number(point[1])] as [number, number];
+        }
+
+        if (point && typeof point === 'object') {
+          return [Number(point.lng ?? point.longitude), Number(point.lat ?? point.latitude)] as [number, number];
+        }
+
+        return null;
+      })
+      .filter((point): point is [number, number] => point !== null && this.isValidCoordinate(point));
+  }
+
+  private isValidCoordinate(point: [number, number]): boolean {
+    const [lng, lat] = point;
+    return Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180;
   }
 }
 
-// ---------------------------------------------------------------------------
-// Geo helpers (module-level, no external dependency)
-// ---------------------------------------------------------------------------
+function ensureClosedRing(points: [number, number][]): [number, number][] {
+  if (!points.length) {
+    return [];
+  }
 
-/**
- * Returns the initial bearing in degrees (0–360) from point A to point B.
- * Uses the spherical law of cosines formula.
- */
-function computeBearing(latA: number, lngA: number, latB: number, lngB: number): number {
-  const toRad = (d: number) => d * Math.PI / 180;
-  const toDeg = (r: number) => r * 180 / Math.PI;
-  const dLng = toRad(lngB - lngA);
-  const lat1 = toRad(latA);
-  const lat2 = toRad(latB);
-  const y = Math.sin(dLng) * Math.cos(lat2);
-  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
-  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) {
+    return points;
+  }
+
+  return [...points, first];
 }
 
-/**
- * Projects a new lat/lng from a starting point along a bearing for a given distance in miles.
- * Uses the spherical Earth (R = 3 958.8 miles).
- */
-function offsetPoint(lat: number, lng: number, bearingDeg: number, distanceMiles: number): { lat: number; lng: number } {
-  const R = 3958.8;
-  const toRad = (d: number) => d * Math.PI / 180;
-  const toDeg = (r: number) => r * 180 / Math.PI;
-  const d = distanceMiles / R;
-  const brng = toRad(bearingDeg);
-  const lat1 = toRad(lat);
-  const lng1 = toRad(lng);
-  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng));
-  const lng2 = lng1 + Math.atan2(Math.sin(brng) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
-  return { lat: toDeg(lat2), lng: toDeg(lng2) };
+function getMidpointAlongLine(points: [number, number][]): [number, number] {
+  if (points.length === 1) {
+    return points[0];
+  }
+
+  let totalLength = 0;
+  const segmentLengths: number[] = [];
+  for (let index = 1; index < points.length; index++) {
+    const length = Math.hypot(
+      points[index][0] - points[index - 1][0],
+      points[index][1] - points[index - 1][1]
+    );
+    segmentLengths.push(length);
+    totalLength += length;
+  }
+
+  let traversed = 0;
+  const halfway = totalLength / 2;
+
+  for (let index = 1; index < points.length; index++) {
+    const segmentLength = segmentLengths[index - 1];
+    if (traversed + segmentLength >= halfway) {
+      const ratio = segmentLength === 0 ? 0 : (halfway - traversed) / segmentLength;
+      return [
+        points[index - 1][0] + (points[index][0] - points[index - 1][0]) * ratio,
+        points[index - 1][1] + (points[index][1] - points[index - 1][1]) * ratio,
+      ];
+    }
+    traversed += segmentLength;
+  }
+
+  return points[Math.floor(points.length / 2)];
 }
 
+function getDetourAnchors(points: [number, number][]): { startAnchor: [number, number]; endAnchor: [number, number] } {
+  if (points.length < 2) {
+    return {
+      startAnchor: points[0] ?? [0, 0],
+      endAnchor: points[points.length - 1] ?? [0, 0],
+    };
+  }
+
+  const totalLength = getLineLength(points);
+  const anchorDistance = Math.min(0.0018, Math.max(0.0008, totalLength * 0.15));
+
+  return {
+    startAnchor: extendPointFromSegment(points[0], points[1], anchorDistance),
+    endAnchor: extendPointFromSegment(points[points.length - 1], points[points.length - 2], anchorDistance),
+  };
+}
+
+function getLineLength(points: [number, number][]): number {
+  let totalLength = 0;
+  for (let index = 1; index < points.length; index++) {
+    totalLength += Math.hypot(
+      points[index][0] - points[index - 1][0],
+      points[index][1] - points[index - 1][1]
+    );
+  }
+
+  return totalLength;
+}
+
+function extendPointFromSegment(
+  anchor: [number, number],
+  neighbor: [number, number],
+  distance: number
+): [number, number] {
+  const dx = anchor[0] - neighbor[0];
+  const dy = anchor[1] - neighbor[1];
+  const length = Math.hypot(dx, dy) || 1;
+
+  return [
+    anchor[0] + (dx / length) * distance,
+    anchor[1] + (dy / length) * distance,
+  ];
+}
+
+function buildBufferedLinePolygon(points: [number, number][], bufferDegrees: number): [number, number][] {
+  if (points.length < 2) {
+    return ensureClosedRing(points);
+  }
+
+  const left: [number, number][] = [];
+  const right: [number, number][] = [];
+
+  for (let index = 0; index < points.length; index++) {
+    const previous = points[Math.max(index - 1, 0)];
+    const next = points[Math.min(index + 1, points.length - 1)];
+    const dx = next[0] - previous[0];
+    const dy = next[1] - previous[1];
+    const length = Math.hypot(dx, dy) || 1;
+    const normalX = -dy / length;
+    const normalY = dx / length;
+
+    left.push([points[index][0] + normalX * bufferDegrees, points[index][1] + normalY * bufferDegrees]);
+    right.push([points[index][0] - normalX * bufferDegrees, points[index][1] - normalY * bufferDegrees]);
+  }
+
+  return ensureClosedRing([...left, ...right.reverse()]);
+}

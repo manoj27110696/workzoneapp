@@ -1,6 +1,80 @@
 ﻿// DARK MODE SUPPORT
+:host(.dark-theme),
 :host-context(.dark),
 :host-context([data-theme="dark"]) {
+  background: linear-gradient(180deg, #101820 0%, #14202b 100%);
+
+  .map-legend {
+    background: rgba(16, 24, 32, 0.8);
+    border-bottom-color: #274154;
+    color: #d5e6f7;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  }
+
+  .map-project-card,
+  .map-travel-time,
+  .map-keyboard-list,
+  .map-empty,
+  .map-bottom-legend,
+  .layer-toggle {
+    background: rgba(16, 24, 32, 0.88);
+    border-color: #274154;
+    color: #e7f0f9;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+
+  .map-project-card-meta,
+  .map-empty {
+    color: #b7cada;
+  }
+
+  .map-project-button {
+    background: linear-gradient(90deg, rgba(22, 33, 44, 0.98) 0%, rgba(15, 80, 150, 0.92) 100%);
+    color: #e7f0f9;
+    border-color: #274154;
+  }
+
+  .map-project-button:hover,
+  .map-project-button:focus {
+    background: #1a73e8;
+    color: #ffffff;
+    border-color: #6aa8ff;
+  }
+
+  .map-pin {
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .map-pin-label {
+    color: #eff6ff;
+  }
+
+  .map-workzone-beacon {
+    background: rgba(17, 24, 39, 0.92);
+    border-color: rgba(248, 113, 113, 0.9);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  .time-pill {
+    background-color: rgba(15, 23, 42, 0.96);
+    color: #e2e8f0;
+    border-color: #334155;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .time-pill::after {
+    border-color: rgba(15, 23, 42, 0.96) transparent transparent transparent;
+  }
+
+  .time-pill.primary {
+    background-color: #1d4ed8;
+    border-color: #dbeafe;
+  }
+
+  .time-pill.primary::after {
+    border-color: #1d4ed8 transparent transparent transparent;
+  }
+
   .impact-map-container {
     background: #181c1f;
   }
@@ -218,6 +292,62 @@
   letter-spacing: 0.01em;
 }
 
+.map-project-card {
+  position: absolute;
+  top: 62px;
+  left: 16px;
+  z-index: 10;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+}
+
+.map-project-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.map-project-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 6px;
+  color: rgba(226, 232, 240, 0.92);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.map-keyboard-list {
+  position: absolute;
+  left: 16px;
+  bottom: 24px;
+  z-index: 10;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(184, 208, 232, 0.95);
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.14);
+
+  h3 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #355070;
+  }
+}
+
 .time-pill {
   background-color: #ffffff;
   color: #70757a;
@@ -338,6 +468,18 @@
   outline: none;
 }
 
+.map-empty {
+  position: absolute;
+  inset: 72px 16px auto 16px;
+  z-index: 4;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 16px;
+  border: 1px solid #d3dfef;
+  color: #39526f;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+
 @media (max-width: 768px) {
   .azure-map {
     min-height: 320px;
@@ -368,6 +510,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 32px;
+  height: 12px;
+  border-radius: 999px;
+  margin-right: 2px;
+  border: 1.5px solid transparent;
+
+  &.workzone {
+    background: rgba(220, 38, 38, 0.22);
+    border-color: #dc2626;
+  }
 }
 
 .legend-line {
@@ -436,5 +592,116 @@
   .toggle-icon {
     font-size: 16px;
     line-height: 1;
+  }
+}
+
+.route-toggle {
+  border-color: #b7cdef;
+}
+
+:host ::ng-deep .map-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 6px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+  font: 700 12px/1 'Segoe UI', sans-serif;
+  color: #0f172a;
+}
+
+:host ::ng-deep .map-pin-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+:host ::ng-deep .map-pin-start .map-pin-dot {
+  background: #22c55e;
+}
+
+:host ::ng-deep .map-pin-end .map-pin-dot {
+  background: #ef4444;
+}
+
+:host ::ng-deep .map-pin-label {
+  letter-spacing: 0.01em;
+}
+
+:host ::ng-deep .map-workzone-beacon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+}
+
+:host ::ng-deep .map-workzone-beacon img {
+  width: 24px;
+  height: 24px;
+}
+
+:host ::ng-deep .travel-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 92px;
+  padding: 8px 12px 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #d6e3f5;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  font-family: 'Segoe UI', sans-serif;
+}
+
+:host ::ng-deep .travel-pill-primary {
+  border-left: 4px solid #1a73e8;
+}
+
+:host ::ng-deep .travel-pill-alt {
+  border-left: 4px solid #7ba7e8;
+  background: rgba(248, 250, 252, 0.96);
+}
+
+:host ::ng-deep .travel-pill-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+:host ::ng-deep .travel-pill-time {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:host ::ng-deep .travel-pill-distance {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+@media (max-width: 900px) {
+  .map-project-card {
+    top: 58px;
+    right: 16px;
+    left: 16px;
+    max-width: none;
+  }
+
+  .map-keyboard-list {
+    right: 16px;
+    bottom: 116px;
+    max-width: none;
+  }
+
+  .map-bottom-legend {
+    bottom: 16px;
   }
 }

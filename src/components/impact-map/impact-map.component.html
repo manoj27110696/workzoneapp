@@ -1,19 +1,32 @@
 <section class="map-wrapper" aria-labelledby="impact-map-title">
   <h2 id="impact-map-title" class="sr-only">Roadwork impact map</h2>
   <div class="map-legend" aria-label="Impact legend">
-    <span class="legend-dot high"></span> High Impact &nbsp;
-    <span class="legend-dot medium"></span> Medium Impact &nbsp;
+    <span class="legend-dot high"></span> High Impact
+    <span class="legend-dot medium"></span> Medium Impact
     <span class="legend-dot low"></span> Low Impact
   </div>
-  <p class="sr-only" id="map-instructions">Use the keyboard project list below the map to focus a work zone without
-    using the mouse.</p>
+  <p class="sr-only" id="map-instructions">Use the keyboard project list below the map to focus a work zone without using the mouse.</p>
   <div #mapContainer class="azure-map" tabindex="0" role="img" aria-labelledby="impact-map-title"
     aria-describedby="map-instructions"></div>
+
+  @if (activeProject) {
+  <div class="map-project-card" role="status" aria-live="polite">
+    <div class="map-project-card-title">{{ activeProject.roadSegment || activeProject.projectName }}</div>
+    <div class="map-project-card-meta">
+      <span>{{ activeProject.location }}</span>
+      @if (primaryDetourSummary) {
+      <span>{{ primaryDetourSummary.totalMinutes }} min primary detour</span>
+      }
+    </div>
+  </div>
+  }
+
   @if (liveTravelTimeMinutes() !== null) {
   <div class="map-travel-time" role="status" aria-live="polite">
     ~{{ liveTravelTimeMinutes() }} min travel time &bull; Live as of {{ travelTimeTimestamp() }}
   </div>
   }
+
   @if (displayedProjects().length) {
   <div class="map-keyboard-list" aria-labelledby="map-project-list-title">
     <h3 id="map-project-list-title">Keyboard project list</h3>
@@ -26,11 +39,17 @@
     </div>
   </div>
   }
+
   <div class="sr-only" aria-live="polite">{{ mapStatusMessage() }}</div>
+
   @if (!displayedProjectsCount()) {
   <div class="map-empty" role="status">No projects with coordinates to display.</div>
   }
+
   <div class="map-bottom-legend" aria-label="Route color legend">
+    <div class="legend-item">
+      <span class="legend-swatch workzone"></span> Work Zone
+    </div>
     <div class="legend-item">
       <span class="legend-line candy-cane"></span> Closed Road
     </div>
@@ -41,14 +60,19 @@
       <span class="legend-line alt-detour"></span> Alternative Detours
     </div>
   </div>
+
   <div class="map-layer-controls" aria-label="Map layer toggles">
+    <label class="layer-toggle route-toggle" [class.active]="showAlternatives()">
+      <input type="checkbox" [checked]="showAlternatives()" (change)="toggleAlternatives()" aria-label="Show alternative detours" />
+      <i class="fas fa-route toggle-icon" aria-hidden="true"></i> Alternatives
+    </label>
     <label class="layer-toggle" [class.active]="showTraffic()">
       <input type="checkbox" [checked]="showTraffic()" (change)="toggleTraffic()" aria-label="Show traffic flow" />
-      <span class="toggle-icon">🚦</span> Traffic
+      <i class="fas fa-traffic-light toggle-icon" aria-hidden="true"></i> Traffic
     </label>
     <label class="layer-toggle" [class.active]="showIncidents()">
       <input type="checkbox" [checked]="showIncidents()" (change)="toggleIncidents()" aria-label="Show incidents" />
-      <span class="toggle-icon">⚠️</span> Incidents
+      <i class="fas fa-triangle-exclamation toggle-icon" aria-hidden="true"></i> Incidents
     </label>
   </div>
 </section>

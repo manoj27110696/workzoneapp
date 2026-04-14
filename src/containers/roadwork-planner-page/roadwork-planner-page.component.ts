@@ -49,6 +49,11 @@ export class RoadworkPlannerPageComponent implements OnInit {
     this.roadworkService.getAll().subscribe({
       next: (projects) => {
         this.allProjects = projects;
+        if (this.selectedProject?.id) {
+          this.selectedProject = projects.find(project => project.id === this.selectedProject?.id) ?? this.selectedProject;
+        } else if (this.activeView === 'map') {
+          this.selectedProject = projects[0] ?? null;
+        }
         this.apiStatus = 'connected';
       },
       error: (error) => {
@@ -105,6 +110,9 @@ export class RoadworkPlannerPageComponent implements OnInit {
     if (view === 'map') {
       // Ensure map gets latest imported/saved projects from local storage.
       this.refreshProjects();
+      if (!this.selectedProject && this.allProjects.length > 0) {
+        this.selectedProject = this.allProjects[0];
+      }
     }
     this.activeView = view;
   }

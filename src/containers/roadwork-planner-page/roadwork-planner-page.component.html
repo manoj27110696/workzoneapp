@@ -80,7 +80,7 @@
 
     @if (activeView === 'map') {
     <section id="planner-panel-map" class="map-panel-host" aria-label="Map view">
-      <app-impact-map [projects]="allProjects" [focusedProject]="selectedProject"></app-impact-map>
+      <app-impact-map [projects]="allProjects" [focusedProject]="selectedProject" [theme]="theme"></app-impact-map>
 
       <!-- Impact Brief overlay panel -->
       @if (briefOverlayProject) {

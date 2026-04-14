@@ -64,6 +64,12 @@ Thumbs.db
 # Local database artifacts
 backend/*.db
 backend/*.db-*
+.dotnet/
+.nuget/
+artifacts-check/
+backend/artifacts/
+.github/skills/winmd-api-search/scripts/cache-generator/bin/
+.github/skills/winmd-api-search/scripts/cache-generator/obj/
 .github/skills/winmd-api-search/scripts/cache-generator/obj/Debug/net8.0/CacheGenerator.AssemblyInfo.cs
 /.vs
 /Dev Session Notes

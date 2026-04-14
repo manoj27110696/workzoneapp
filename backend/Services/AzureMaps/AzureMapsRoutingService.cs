@@ -46,7 +46,8 @@ public sealed class AzureMapsRoutingService
         double endLng = request.EndLongitude;
 
         // Request extra alternatives so we still have enough after filtering.
-        var requestedAlternatives = Math.Max(request.MaxAlternatives, 3);
+        // Azure Maps Route Directions v1 supports at most 5 alternatives.
+        var requestedAlternatives = Math.Min(5, Math.Max(request.MaxAlternatives, 3));
         var departAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
         // avoidAreas (built below) is sufficient to force routes off the closed road —
@@ -78,9 +79,11 @@ public sealed class AzureMapsRoutingService
         //
         // Buffer constant: 0.008° ≈ 880 m laterally — wide enough to cover divided highways
         // like I-70 and force the router onto genuinely different parallel streets.
-        const double BufferDeg = 0.008;
+        double bufferDeg = request.BlockedSegmentPoints is { Count: >= 2 }
+            ? Math.Clamp(SegmentLengthDeg(request.BlockedSegmentPoints) * 0.08, 0.0007, 0.0018)
+            : 0.0012;
 
-        List<double[]>? avoidRing = null;
+        List<IReadOnlyList<double[]>>? avoidRectangles = null;
 
         if (request.BlockedSegmentPoints is { Count: >= 2 })
         {
@@ -92,30 +95,28 @@ public sealed class AzureMapsRoutingService
                 .Skip(trimCount)
                 .Take(request.BlockedSegmentPoints.Count - trimCount * 2)
                 .ToList();
-            avoidRing = trimmedPoints.Count >= 2
-                ? BuildBufferedCorridor(trimmedPoints, BufferDeg)
-                : BuildBufferedCorridor(request.BlockedSegmentPoints, BufferDeg);
+            avoidRectangles = BuildAvoidRectangles(
+                trimmedPoints.Count >= 2 ? trimmedPoints : request.BlockedSegmentPoints,
+                bufferDeg);
         }
         else if (request.WorkZoneGeometry.Count >= 3)
         {
-            // Fall back to the user polygon, expanded outward by the buffer.
-            avoidRing = ExpandPolygon(
-                request.WorkZoneGeometry.Select(p => new double[] { p.Longitude, p.Latitude }).ToList(),
-                BufferDeg);
+            avoidRectangles = new List<IReadOnlyList<double[]>>
+            {
+                BuildBoundingRectangle(
+                    request.WorkZoneGeometry.Select(point => new[] { point.Longitude, point.Latitude }).ToList(),
+                    bufferDeg)
+            };
         }
 
-        if (avoidRing is { Count: >= 4 })
+        if (avoidRectangles is { Count: > 0 })
         {
-            // Ensure the ring is closed.
-            var first = avoidRing[0];
-            var last = avoidRing[avoidRing.Count - 1];
-            if (first[0] != last[0] || first[1] != last[1])
-                avoidRing.Add(first);
+            // Safety check: origin and destination must be OUTSIDE the avoid areas.
+            bool originInside = avoidRectangles.Any(rect => IsPointInRing(startLng, startLat, rect));
+            bool destInside = avoidRectangles.Any(rect => IsPointInRing(endLng, endLat, rect));
 
-            // Safety check: origin and destination must be OUTSIDE the avoidArea.
+            // If either falls inside, Azure Maps returns 400 and we fall back to an unfiltered GET.
             // If either falls inside, Azure Maps returns 400 — log and skip rather than swallow silently.
-            bool originInside = IsPointInRing(startLng, startLat, avoidRing);
-            bool destInside = IsPointInRing(endLng, endLat, avoidRing);
 
             if (originInside || destInside)
             {
@@ -130,7 +131,7 @@ public sealed class AzureMapsRoutingService
             {
                 _logger.LogInformation(
                     "DetourRoutes: sending POST with avoidAreas corridor ({Points} pts, buffer={Buffer}°). Start=({StartLat},{StartLng}).",
-                    avoidRing.Count, BufferDeg, startLat, startLng);
+                    avoidRectangles.Count, bufferDeg, startLat, startLng);
 
                 // The v1 Route Directions API expects avoidAreas as a raw GeoJSON
                 // MultiPolygon geometry — NOT wrapped in FeatureCollection/Feature.
@@ -138,7 +139,9 @@ public sealed class AzureMapsRoutingService
                 // that occurs when hot reload is used with anonymous types.
                 var body = new AvoidAreasBody(
                     new AvoidAreasMultiPolygon(
-                        new[] { new[] { avoidRing } }));
+                        avoidRectangles
+                            .Select(rect => (IReadOnlyList<IReadOnlyList<double[]>>)new[] { rect })
+                            .ToList()));
 
                 using var postResponse = await _httpClient.PostAsJsonAsync(url, body, cancellationToken);
                 _logger.LogInformation(
@@ -159,7 +162,22 @@ public sealed class AzureMapsRoutingService
         }
 
         // Fall back to a plain GET if POST wasn't possible or failed.
-        response ??= await _httpClient.GetFromJsonAsync<AzureRouteDirectionsResponse>(url, cancellationToken);
+        if (response is null)
+        {
+            using var getResponse = await _httpClient.GetAsync(url, cancellationToken);
+            if (getResponse.IsSuccessStatusCode)
+            {
+                response = await getResponse.Content.ReadFromJsonAsync<AzureRouteDirectionsResponse>(cancellationToken: cancellationToken);
+            }
+            else
+            {
+                var errorBody = await getResponse.Content.ReadAsStringAsync(cancellationToken);
+                _logger.LogWarning(
+                    "DetourRoutes: fallback GET failed {StatusCode}: {Body}",
+                    getResponse.StatusCode, errorBody);
+                return Array.Empty<AzureDetourRoute>();
+            }
+        }
 
         if (response?.Routes is null)
         {
@@ -172,15 +190,27 @@ public sealed class AzureMapsRoutingService
         // they render the raw routing-engine output without post-processing).
         // Manual trimming introduced straight-line gaps that crossed water/parks; removing
         // it means the polyline always follows the road network end-to-end.
-        return response.Routes
+        var filteredRoutes = response.Routes
             .Where(route => route.Legs != null && route.Legs.Any() && (route.Legs.First().Points?.Any() ?? false))
-            .Take(request.MaxAlternatives)
             .Select(route =>
             {
                 var points = route.Legs!.First().Points ?? Array.Empty<AzureRoutePoint>();
                 return new AzureDetourRoute(route.Summary ?? new AzureRouteSummary(0, 0, 0), points);
             })
+            .Where(route => !RouteOverlapsBlockedSegment(route.Points, request))
+            .Take(request.MaxAlternatives)
             .ToList();
+
+        if (filteredRoutes.Count == 0)
+        {
+            _logger.LogWarning(
+                "DetourRoutes: all {RouteCount} candidate routes overlapped the blocked segment for project corridor starting at ({StartLat},{StartLng}).",
+                response.Routes.Length,
+                startLat,
+                startLng);
+        }
+
+        return filteredRoutes;
     }
 
     /// <summary>
@@ -271,7 +301,7 @@ public sealed class AzureMapsRoutingService
     // Proximity threshold in degrees (~80 m at mid-latitudes; 0.0007° ≈ 78 m).
     // Kept tight so only points that genuinely overlap the closed road are trimmed,
     // rather than trimming far into normal diverging roads at interchanges.
-    private const double ProximityThresholdDeg = 0.0007;
+    private const double ProximityThresholdDeg = 0.0012;
 
     /// <summary>
     /// Builds a corridor polygon that follows the road's actual direction by offsetting
@@ -349,6 +379,82 @@ public sealed class AzureMapsRoutingService
         }).ToList();
     }
 
+    private static List<IReadOnlyList<double[]>> BuildAvoidRectangles(
+        IReadOnlyList<AzureRoutePoint> polyline,
+        double bufferDeg,
+        int maxRectangles = 6)
+    {
+        if (polyline.Count < 2)
+        {
+            return new List<IReadOnlyList<double[]>>();
+        }
+
+        int rectangleCount = Math.Min(maxRectangles, Math.Max(1, polyline.Count / 4));
+        int chunkSize = Math.Max(2, (int)Math.Ceiling((double)polyline.Count / rectangleCount));
+        var rectangles = new List<IReadOnlyList<double[]>>();
+
+        for (int start = 0; start < polyline.Count - 1; start += Math.Max(1, chunkSize - 1))
+        {
+            int count = Math.Min(chunkSize, polyline.Count - start);
+            var chunk = polyline.Skip(start).Take(count).ToList();
+            if (chunk.Count < 2)
+            {
+                continue;
+            }
+
+            var rectangle = BuildBoundingRectangle(
+                chunk.Select(point => new[] { point.Longitude, point.Latitude }).ToList(),
+                bufferDeg);
+
+            if (!rectangles.Any(existing => RectanglesMatch(existing, rectangle)))
+            {
+                rectangles.Add(rectangle);
+            }
+
+            if (rectangles.Count >= maxRectangles)
+            {
+                break;
+            }
+        }
+
+        return rectangles;
+    }
+
+    private static List<double[]> BuildBoundingRectangle(IReadOnlyList<double[]> points, double bufferDeg)
+    {
+        double minLng = points.Min(point => point[0]) - bufferDeg;
+        double maxLng = points.Max(point => point[0]) + bufferDeg;
+        double minLat = points.Min(point => point[1]) - bufferDeg;
+        double maxLat = points.Max(point => point[1]) + bufferDeg;
+
+        return new List<double[]>
+        {
+            new[] { minLng, minLat },
+            new[] { maxLng, minLat },
+            new[] { maxLng, maxLat },
+            new[] { minLng, maxLat },
+            new[] { minLng, minLat }
+        };
+    }
+
+    private static bool RectanglesMatch(IReadOnlyList<double[]> left, IReadOnlyList<double[]> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < left.Count; i++)
+        {
+            if (left[i][0] != right[i][0] || left[i][1] != right[i][1])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Ray-casting point-in-ring test using a [lng, lat] ring in GeoJSON order.
     /// </summary>
@@ -380,7 +486,13 @@ public sealed class AzureMapsRoutingService
     {
         if (routePoints.Count < 3) return false;
 
-        int skip = Math.Max(1, routePoints.Count / 10);
+        // Ignore the first/last slice of the route so legal divergence near the
+        // closure endpoints does not cause otherwise valid detours to be rejected.
+        int skip = Math.Max(2, routePoints.Count / 10);
+        if (routePoints.Count - (skip * 2) < 1)
+        {
+            return false;
+        }
         int checkedCount = 0;
         int overlappingCount = 0;
 
@@ -406,9 +518,9 @@ public sealed class AzureMapsRoutingService
             if (overlaps) overlappingCount++;
         }
 
-        // Reject the route if more than 5 % of its middle points overlap so that
-        // even brief cut-throughs across the work zone are discarded.
-        return checkedCount > 0 && (double)overlappingCount / checkedCount > 0.05;
+        // Reject the route if more than 1 % of its middle points overlap so that
+        // near-parallel shadow routes are discarded before they reach the map.
+        return checkedCount > 0 && (double)overlappingCount / checkedCount > 0.01;
     }
 
     /// <summary>
@@ -580,7 +692,7 @@ public sealed record AzureDetourRequest(
     double EndLongitude,
     IReadOnlyList<AzureRoutePoint> WorkZoneGeometry,
     IReadOnlyList<AzureRoutePoint>? BlockedSegmentPoints = null,
-    int MaxAlternatives = 3);
+    int MaxAlternatives = 5);
 
 public sealed record AzureCoordinate(double Latitude, double Longitude);
 
