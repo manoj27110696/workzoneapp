@@ -36,7 +36,7 @@
   max-width: 100%;
   margin: 0;
   padding: 0;
-  background: #111827;
+  background: transparent;
   color: #f0f0f0;
   font-family: 'Segoe UI', Arial, sans-serif;
   display: flex;
@@ -82,7 +82,7 @@
 .overlay-cover-bg {
   position: absolute;
   inset: 0;
-  background: linear-gradient(160deg, #0a1628 0%, #1a3a6b 55%, #0f2245 100%);
+  background: linear-gradient(160deg, rgba(10, 22, 40, 0.66) 0%, rgba(26, 58, 107, 0.58) 55%, rgba(15, 34, 69, 0.62) 100%);
 
   &::after {
     content: '';
@@ -247,7 +247,7 @@
 
 // --- "HERE'S YOUR..." banner ---
 .overlay-banner {
-  background: #162236;
+  background: rgba(22, 34, 54, 0.56);
   padding: 8px 14px;
   font-size: 10px;
   font-weight: 800;
@@ -260,10 +260,12 @@
 
 // --- Red alert summary card ---
 .overlay-alert-card {
-  background: #b03020;
+  background: rgba(176, 48, 32, 0.62);
   //border-left: 5px solid #ff2211;
   padding: 12px 14px;
   margin: 0;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 
   p {
     margin: 0;
@@ -276,11 +278,13 @@
 
 // --- Dark section cards with red left accent ---
 .overlay-section-card {
-  background: #1a2333;
+  background: rgba(26, 35, 51, 0.52);
   //border-left: 4px solid #ef3b2d;
   margin: 0;
   padding: 12px 14px;
   border-bottom: 2px solid #0d1520;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 
   &:last-of-type {
     border-bottom: none;
@@ -356,21 +360,23 @@
   line-height: 1.6;
   white-space: pre-wrap;
   font-family: 'Segoe UI', Arial, sans-serif;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;
   padding: 10px 12px;
 }
 
 // --- Footer ---
 .overlay-footer {
-  background: #0f1a2b;
-  border-top: 1px solid #1e3050;
+  background: rgba(15, 26, 43, 0.46);
+  border-top: 1px solid rgba(30, 48, 80, 0.8);
   padding: 8px 14px;
   font-size: 10.5px;
   color: #5a7898;
   font-style: italic;
   margin-top: auto;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 // --- Overlay toolbar header styles ---

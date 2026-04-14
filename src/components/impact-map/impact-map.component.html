@@ -9,7 +9,7 @@
   <div #mapContainer class="azure-map" tabindex="0" role="img" aria-labelledby="impact-map-title"
     aria-describedby="map-instructions"></div>
 
-  @if (activeProject) {
+  @if (activeProject && !hideProjectCard) {
   <div class="map-project-card" role="status" aria-live="polite">
     <div class="map-project-card-title">{{ activeProject.roadSegment || activeProject.projectName }}</div>
     <div class="map-project-card-meta">
@@ -29,7 +29,7 @@
 
   @if (displayedProjects().length) {
   <div class="map-keyboard-list" aria-labelledby="map-project-list-title">
-    <h3 id="map-project-list-title">Keyboard project list</h3>
+    <h3 id="map-project-list-title">Projects on map</h3>
     <div class="map-project-buttons">
       @for (project of displayedProjects(); track trackByProject(project)) {
       <button type="button" class="map-project-button" (click)="focusProjectFromList(project)">

@@ -56,6 +56,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() projects: RoadworkProject[] = [];
   @Input() focusedProject: RoadworkProject | null = null;
   @Input() theme: 'dark' | 'light' = 'dark';
+  @Input() hideProjectCard = false;
 
   @HostBinding('class.dark-theme')
   get isDarkTheme(): boolean {
