@@ -13,7 +13,7 @@ data = {
     "head_lat_long": "40.0500,-83.0200",
     "tail_lat_long": "39.9900,-83.0200",
     "roadwork_details": "Emergency water main repair; two right lanes closed. Expected duration 32 hours.",
-    "api_key": "",
+    "api_key": os.getenv("AZURE_MAPS_KEY", ""),
     "start_time": "2026-04-05T10:00:00Z",
     "end_time": "2026-04-06T08:00:00Z",
     "closure_head_latlong": "40.0150,-83.0200",
@@ -28,8 +28,8 @@ url = 'https://impact-predictor-pro-aiv3.eastus2.inference.ml.azure.com/score'
 
 # Use environment variable for API key or token
 
-# WARNING: Hardcoding API keys is insecure. For demo/testing only.
-Api_key = ''
+# Use an environment variable for the Azure ML inference key.
+Api_key = os.getenv("AZURE_ML_INFERENCE_KEY", "")
 if not Api_key:
     raise Exception("A key should be provided to invoke the endpoint.")
 
