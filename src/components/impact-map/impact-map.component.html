@@ -5,7 +5,7 @@
     <span class="legend-dot medium"></span> Medium Impact
     <span class="legend-dot low"></span> Low Impact
   </div>
-  <p class="sr-only" id="map-instructions">Use the keyboard project list below the map to focus a work zone without using the mouse.</p>
+  <p class="sr-only" id="map-instructions">Roadwork impacts and detours are shown on the map for the selected project.</p>
   <div #mapContainer class="azure-map" tabindex="0" role="img" aria-labelledby="impact-map-title"
     aria-describedby="map-instructions"></div>
 
@@ -24,19 +24,6 @@
   @if (liveTravelTimeMinutes() !== null) {
   <div class="map-travel-time" role="status" aria-live="polite">
     ~{{ liveTravelTimeMinutes() }} min travel time &bull; Live as of {{ travelTimeTimestamp() }}
-  </div>
-  }
-
-  @if (displayedProjects().length) {
-  <div class="map-keyboard-list" aria-labelledby="map-project-list-title">
-    <h3 id="map-project-list-title">Projects on map</h3>
-    <div class="map-project-buttons">
-      @for (project of displayedProjects(); track trackByProject(project)) {
-      <button type="button" class="map-project-button" (click)="focusProjectFromList(project)">
-        {{ project.projectName }}
-      </button>
-      }
-    </div>
   </div>
   }
 
@@ -62,6 +49,15 @@
   </div>
 
   <div class="map-layer-controls" aria-label="Map layer toggles">
+    <button
+      type="button"
+      class="map-ai-trigger"
+      [class.is-speaking]="mapInsightSpeaking()"
+      (click)="explainCurrentMap()"
+      [disabled]="mapInsightLoading() || !activeProject">
+      <i class="fas fa-sparkles toggle-icon" aria-hidden="true"></i>
+      {{ mapInsightLoading() ? 'Explaining...' : 'Explain this map' }}
+    </button>
     <label class="layer-toggle route-toggle" [class.active]="showAlternatives()">
       <input type="checkbox" [checked]="showAlternatives()" (change)="toggleAlternatives()" aria-label="Show alternative detours" />
       <i class="fas fa-route toggle-icon" aria-hidden="true"></i> Alternatives
@@ -75,4 +71,40 @@
       <i class="fas fa-triangle-exclamation toggle-icon" aria-hidden="true"></i> Incidents
     </label>
   </div>
+
+  @if (mapInsight() || mapInsightError()) {
+  <div class="map-ai-panel" [class.is-speaking]="mapInsightSpeaking()" aria-live="polite">
+    <div class="map-ai-panel-header">
+      <div>
+        <div class="map-ai-title">{{ mapInsight()?.title || 'AI Map Insights' }}</div>
+        <div class="map-ai-subtitle">Current view analysis</div>
+        @if (mapInsightSpeaking()) {
+        <div class="map-ai-speaking-indicator">
+          <span class="map-ai-bars" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+          <span>Speaking...</span>
+        </div>
+        }
+      </div>
+      <button type="button" class="map-ai-listen" (click)="speakMapInsight()" [disabled]="!canSpeak || !mapInsight()">
+        <i class="fas fa-volume-high" aria-hidden="true"></i> Listen
+      </button>
+    </div>
+    @if (mapInsightError()) {
+    <p class="map-ai-error">{{ mapInsightError() }}</p>
+    }
+    @if (mapInsight()) {
+    <p class="map-ai-summary">{{ mapInsight()?.summary || mapInsight()?.answer }}</p>
+    @if (mapInsight()?.items?.length) {
+    <ul class="map-ai-list">
+      <li *ngFor="let item of mapInsight()?.items">{{ item }}</li>
+    </ul>
+    }
+    @if (mapInsight()?.recommendation) {
+    <p class="map-ai-recommendation"><strong>Planner note:</strong> {{ mapInsight()?.recommendation }}</p>
+    }
+    }
+  </div>
+  }
 </section>

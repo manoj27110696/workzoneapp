@@ -5,9 +5,6 @@
       <i class="fas fa-arrow-left me-2" aria-hidden="true"></i>Back to Dashboard
     </button>
     <div class="brief-header-actions">
-      <!-- <button kendoButton class="btn btn-secondary" (click)="regenerate()" [disabled]="generating">
-        <i class="fas fa-rotate me-2" aria-hidden="true"></i>{{ generating ? 'Generating...' : 'Regenerate Brief' }}
-      </button> -->
       <button kendoButton class="btn btn-primary" (click)="printBrief()">
         <i class="fas fa-print me-2" aria-hidden="true"></i>Print / Export
       </button>
@@ -37,34 +34,12 @@
   </div>
   }
 
-  @if (brief && !generating) {
-  }
   <div class="brief-document resizable-scrollable" id="brief-printable">
-    <!-- Resizer handle for manual resizing -->
     <div class="impact-brief-resizer" title="Drag to resize"></div>
 
-    @if (!overlayMode) {
-    }
-    <!-- Standard non-overlay cover -->
-    <!-- <div class="brief-cover">
-      <div
-        class="dot-badge {{ project?.impactLevel === 'High' ? 'badge-danger' : project?.impactLevel === 'Medium' ? 'badge-warning' : 'badge-success' }}">
-        {{ project?.impactLevel }} Impact
-      </div>
-      <h1 id="brief-title">{{ brief.projectName }}</h1>
-      <p class="brief-meta">
-        {{ project?.location }} &bull; {{ project?.roadSegment }}<br />
-        {{ project?.startDate }} – {{ project?.endDate }}
-      </p>
-      <p class="generated-label">AI-Generated Brief &bull; {{ brief.generatedAt | date:'medium' }}</p> -->
-    <!-- </div> -->
-    <!-- } -->
-
-    @if (overlayMode) {
-    <!-- Overlay bold cover — ODOT style -->
+    @if (overlayMode && brief && !generating) {
     <div class="overlay-cover">
       <div class="overlay-cover-bg"></div>
-      <!-- Floating controls over the cover -->
       <div class="overlay-cover-controls no-print">
         <button class="overlay-back-btn" type="button" (click)="back.emit()" aria-label="Close brief">
           <i class="fas fa-arrow-left" aria-hidden="true"></i>
@@ -79,9 +54,9 @@
         <div class="overlay-loc-tag">
           <i class="fas fa-map-marker-alt me-1"></i>{{ project?.location }}
         </div>
-        <h1 class="overlay-project-name">{{ brief!.projectName | uppercase }}</h1>
+        <h1 class="overlay-project-name">{{ brief.projectName | uppercase }}</h1>
         <div class="overlay-cover-meta">
-          {{ project?.roadSegment }} &nbsp;·&nbsp; {{ project?.startDate }} – {{ project?.endDate }}
+          {{ project?.roadSegment }} · {{ project?.startDate }} – {{ project?.endDate }}
         </div>
         <div
           class="overlay-impact-tag {{ project?.impactLevel === 'High' ? 'impact-high' : project?.impactLevel === 'Medium' ? 'impact-medium' : 'impact-low' }}">
@@ -90,99 +65,266 @@
       </div>
     </div>
 
-    <!-- HERE'S YOUR REAL-TIME SUMMARY banner -->
     <div class="overlay-banner">
       <span>HERE'S YOUR PROJECT IMPACT SUMMARY:</span>
     </div>
 
-    <!-- Impact Summary — red alert card -->
     <div class="overlay-alert-card">
-      <p>{{ brief!.impactSummary }}</p>
-    </div>
-
-    <!-- Congestion Windows -->
-    @if (project?.congestionWindows && project!.congestionWindows!.length) {
-    <div class="overlay-section-card">
-      <div class="overlay-section-title">
-        <i class="fas fa-clock me-2"></i>PEAK CONGESTION WINDOWS
-      </div>
-      <ul class="overlay-list">
-        <li *ngFor="let window of project!.congestionWindows">{{ window }}</li>
-      </ul>
+      <p>{{ brief.impactSummary }}</p>
     </div>
     }
 
-    <!-- Detour Suggestions -->
-    <div class="overlay-section-card">
-      <div class="overlay-section-title">
-        <i class="fas fa-route me-2"></i>SUGGESTED DETOURS
-      </div>
-      @if (brief!.detourSuggestions && brief!.detourSuggestions.length) {
-      <ul class="overlay-list">
-        <li *ngFor="let detour of brief!.detourSuggestions">{{ detour }}</li>
-      </ul>
+    @if (brief && !generating) {
+    <div class="ai-tab-bar no-print">
+      <button type="button" class="ai-tab-btn" [class.active]="activeTab === 'impact'" (click)="setTab('impact')">Impact</button>
+      <button type="button" class="ai-tab-btn" [class.active]="activeTab === 'comms'" (click)="setTab('comms')">Comms</button>
+      <button type="button" class="ai-tab-btn" [class.active]="activeTab === 'options'" (click)="setTab('options')">Options</button>
+    </div>
+
+    @if (activeTab === 'impact') {
+      @if (!overlayMode) {
+      <section class="brief-section">
+        <h2><i class="fas fa-chart-bar me-2"></i>Impact Summary</h2>
+        <p>{{ brief.impactSummary }}</p>
+      </section>
+      }
+
+      @if (project?.congestionWindows && project!.congestionWindows!.length) {
+      <section [class.overlay-section-card]="overlayMode" [class.brief-section]="!overlayMode">
+        <div [class.overlay-section-title]="overlayMode">
+          <i class="fas fa-clock me-2" aria-hidden="true"></i>Peak Congestion Windows
+        </div>
+        <ul [class.overlay-list]="overlayMode">
+          <li *ngFor="let window of project!.congestionWindows">{{ window }}</li>
+        </ul>
+      </section>
+      }
+
+      <section [class.overlay-section-card]="overlayMode" [class.brief-section]="!overlayMode">
+        <div [class.overlay-section-title]="overlayMode">
+          <i class="fas fa-route me-2"></i>Suggested Detours
+        </div>
+        @if (displayDetourLabels.length) {
+        <ul [class.overlay-list]="overlayMode">
+          <li *ngFor="let detour of displayDetourLabels">{{ detour }}</li>
+        </ul>
+        }
+      </section>
+
+      <section [class.overlay-section-card]="overlayMode" [class.brief-section]="!overlayMode">
+        <div class="section-header-row" [class.overlay-section-title-row]="overlayMode">
+          <h2 class="ai-section-heading"><i class="fas fa-wand-magic-sparkles me-2" aria-hidden="true"></i>Why This Detour</h2>
+          <div class="ai-action-row no-print">
+            <button kendoButton class="btn btn-secondary btn-sm" (click)="generateExplanation()" [disabled]="explanationLoading">
+              <i class="fas fa-rotate me-1" aria-hidden="true"></i>{{ explanationLoading ? 'Generating...' : 'Generate' }}
+            </button>
+            <button kendoButton class="btn btn-secondary btn-sm" (click)="speakImpactBrief()" [disabled]="!canSpeak">
+              <i class="fas fa-volume-high me-1" aria-hidden="true"></i>Listen
+            </button>
+            @if (voiceSpeaking && voiceSpeakingContext === 'impact') {
+            <span class="ai-voice-status is-speaking" aria-live="polite">
+              <i class="fas fa-wave-square" aria-hidden="true"></i>Speaking...
+            </span>
+            }
+            @if (voiceError && activeTab === 'impact') {
+            <span class="ai-voice-status is-error" aria-live="polite">{{ voiceError }}</span>
+            }
+          </div>
+        </div>
+        @if (explanationError) {
+        <p class="ai-error">{{ explanationError }}</p>
+        }
+        @if (explanation) {
+        <p class="ai-summary">{{ explanation.summary || explanation.answer }}</p>
+        @if (explanation.items?.length) {
+        <ul [class.overlay-list]="overlayMode">
+          <li *ngFor="let item of explanation.items">{{ item }}</li>
+        </ul>
+        }
+        @if (explanation.recommendation) {
+        <p class="ai-recommendation"><strong>Recommendation:</strong> {{ explanation.recommendation }}</p>
+        }
+        } @else {
+        <p class="ai-placeholder">Generate a quick AI explanation of the current impact score and detour choice.</p>
+        }
+      </section>
+    }
+
+    @if (activeTab === 'comms') {
+      <section [class.overlay-section-card]="overlayMode" [class.brief-section]="!overlayMode">
+        <div class="section-header-row" [class.overlay-section-title-row]="overlayMode">
+          <h2 class="ai-section-heading"><i class="fas fa-bullhorn me-2" aria-hidden="true"></i>AI Communications Pack</h2>
+          <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="generateComms()" [disabled]="commsLoading">
+            <i class="fas fa-rotate me-1" aria-hidden="true"></i>{{ commsLoading ? 'Generating...' : 'Generate' }}
+          </button>
+        </div>
+        @if (commsError) {
+        <p class="ai-error">{{ commsError }}</p>
+        }
+        @if (comms) {
+          @if (comms.residentNotice) {
+          <div class="ai-subsection">
+            <div class="ai-subtitle">Resident Notice</div>
+            <pre [class.overlay-notice-text]="overlayMode" [class.public-notice-text]="!overlayMode">{{ comms.residentNotice }}</pre>
+          </div>
+          }
+          @if (comms.smsAlert) {
+          <div class="ai-subsection">
+            <div class="ai-subtitle">SMS Alert</div>
+            <pre [class.overlay-notice-text]="overlayMode" [class.public-notice-text]="!overlayMode" class="compact">{{ comms.smsAlert }}</pre>
+          </div>
+          }
+          @if (comms.webBanner) {
+          <div class="ai-subsection">
+            <div class="ai-subtitle">Website Banner</div>
+            <pre [class.overlay-notice-text]="overlayMode" [class.public-notice-text]="!overlayMode" class="compact">{{ comms.webBanner }}</pre>
+          </div>
+          }
+          @if (comms.socialPost) {
+          <div class="ai-subsection">
+            <div class="ai-subtitle">Social Post</div>
+            <pre [class.overlay-notice-text]="overlayMode" [class.public-notice-text]="!overlayMode">{{ comms.socialPost }}</pre>
+          </div>
+          }
+        } @else {
+        <p class="ai-placeholder">Generate resident-facing notices, SMS copy, and a website banner for this project.</p>
+        }
+      </section>
+    }
+
+    @if (activeTab === 'options') {
+      <section [class.overlay-section-card]="overlayMode" [class.brief-section]="!overlayMode">
+        <div class="section-header-row" [class.overlay-section-title-row]="overlayMode">
+          <h2 class="ai-section-heading"><i class="fas fa-scale-balanced me-2" aria-hidden="true"></i>Scenario Comparison</h2>
+          <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="runScenarioComparison()" [disabled]="comparisonLoading">
+            <i class="fas fa-rotate me-1" aria-hidden="true"></i>{{ comparisonLoading ? 'Comparing...' : 'Compare' }}
+          </button>
+        </div>
+        <div class="ai-chip-row no-print">
+          <button type="button" class="ai-chip" *ngFor="let option of compareOptions" (click)="runScenarioComparison(option)">{{ option }}</button>
+        </div>
+        @if (comparisonError) {
+        <p class="ai-error">{{ comparisonError }}</p>
+        }
+        @if (comparison) {
+        <p class="ai-summary">{{ comparison.summary }}</p>
+        @if (comparison.recommendation) {
+        <p class="ai-recommendation"><strong>Recommendation:</strong> {{ comparison.recommendation }}</p>
+        }
+        @if (comparison.pros?.length) {
+        <div class="ai-subtitle">Pros</div>
+        <ul [class.overlay-list]="overlayMode">
+          <li *ngFor="let pro of comparison.pros">{{ pro }}</li>
+        </ul>
+        }
+        @if (comparison.cons?.length) {
+        <div class="ai-subtitle">Cons</div>
+        <ul [class.overlay-list]="overlayMode">
+          <li *ngFor="let con of comparison.cons">{{ con }}</li>
+        </ul>
+        }
+        } @else {
+        <p class="ai-placeholder">Compare alternate closure strategies and let AI summarize the tradeoffs.</p>
+        }
+      </section>
+    }
+
+    <div class="copilot-widget no-print" [class.is-open]="copilotOpen">
+      @if (!copilotOpen) {
+      <button type="button" class="copilot-launcher" (click)="toggleCopilot(true)" aria-label="Open planner copilot">
+        <span class="copilot-launcher-icon"><i class="fas fa-robot" aria-hidden="true"></i></span>
+        <span class="copilot-launcher-copy">
+          <span class="copilot-launcher-title">Planner Copilot</span>
+          <span class="copilot-launcher-subtitle">Ask about detours, risk, or comms</span>
+        </span>
+      </button>
+      } @else {
+      <section class="copilot-panel" aria-label="Planner Copilot">
+        <header class="copilot-panel-header">
+          <div>
+            <div class="copilot-panel-eyebrow">AI Assistant</div>
+            <div class="copilot-panel-title">Planner Copilot</div>
+          </div>
+          <button type="button" class="copilot-close-btn" (click)="toggleCopilot(false)" aria-label="Close planner copilot">
+            <i class="fas fa-times" aria-hidden="true"></i>
+          </button>
+        </header>
+
+        <div class="copilot-message-list">
+          <div class="copilot-message assistant intro-message">
+            <div class="copilot-bubble">
+              Ask about detours, project risk, communications, or scenario tradeoffs.
+            </div>
+          </div>
+          <div class="copilot-message" *ngFor="let message of copilotMessages" [class.assistant]="message.role === 'assistant'" [class.user]="message.role === 'user'">
+            <div class="copilot-bubble" [class.is-error]="message.isError">
+              <p>{{ message.text }}</p>
+              @if (message.bullets?.length) {
+              <ul class="copilot-bullet-list">
+                <li *ngFor="let point of message.bullets">{{ point }}</li>
+              </ul>
+              }
+              @if (message.suggestions?.length) {
+              <div class="copilot-followups">
+                <button type="button" class="ai-chip" *ngFor="let suggestion of message.suggestions" (click)="askCopilot(suggestion)">{{ suggestion }}</button>
+              </div>
+              }
+            </div>
+          </div>
+          @if (copilotLoading) {
+          <div class="copilot-message assistant">
+            <div class="copilot-bubble is-loading">
+              <span class="copilot-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span>Thinking...</span>
+            </div>
+          </div>
+          }
+        </div>
+
+        <div class="copilot-prompt-grid">
+          <button type="button" class="ai-chip" *ngFor="let prompt of copilotPrompts" (click)="askCopilot(prompt)">{{ prompt }}</button>
+        </div>
+
+        <div class="copilot-panel-footer">
+          <div class="ai-composer">
+            <textarea class="ai-textarea copilot-textarea" rows="3" [value]="copilotQuestion" (input)="copilotQuestion = $any($event.target).value"
+              placeholder="Ask a planning question about this project..."></textarea>
+            <div class="ai-composer-actions">
+              <button kendoButton class="btn btn-secondary btn-icon ai-mic-btn" (click)="startCopilotVoiceInput()" [disabled]="!canListen || copilotListening" [attr.aria-label]="copilotListening ? 'Listening for a copilot question' : 'Speak a copilot question'">
+                <i class="fas" [class.fa-microphone]="!copilotListening" [class.fa-wave-square]="copilotListening" aria-hidden="true"></i>
+              </button>
+              <button kendoButton class="btn btn-secondary btn-sm" (click)="speakCopilotResponse()" [disabled]="!canSpeak || !copilot">
+                <i class="fas fa-volume-high me-1" aria-hidden="true"></i>Listen
+              </button>
+              <button kendoButton class="btn btn-primary ai-submit-btn" (click)="askCopilot()" [disabled]="copilotLoading">
+                {{ copilotLoading ? 'Asking...' : 'Send' }}
+              </button>
+            </div>
+          </div>
+          @if (voiceSpeaking && voiceSpeakingContext === 'copilot') {
+          <span class="ai-voice-status is-speaking" aria-live="polite">
+            <i class="fas fa-wave-square" aria-hidden="true"></i>Speaking...
+          </span>
+          }
+          @if (voiceError) {
+          <span class="ai-voice-status is-error" aria-live="polite">{{ voiceError }}</span>
+          }
+        </div>
+      </section>
       }
     </div>
+    }
 
-    <!-- Public Notice -->
-    <div class="overlay-section-card">
-      <div class="overlay-section-title-row">
-        <span class="overlay-section-title"><i class="fas fa-bullhorn me-2"></i>DRAFT PUBLIC NOTICE</span>
-        <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()">
-          <i class="fas fa-copy me-1"></i>Copy
-        </button>
-      </div>
-      <pre class="overlay-notice-text">{{ brief!.publicNotice }}</pre>
-    </div>
-
-    <!-- Footer disclaimer -->
+    @if (!overlayMode) {
+    <p class="disclaimer">
+      <i class="fas fa-circle-info me-1" aria-hidden="true"></i>
+      This brief was AI-generated based on project data and is subject to review before distribution.
+    </p>
+    } @else {
     <div class="overlay-footer">
       <i class="fas fa-circle-info me-1"></i>
       This brief was AI-generated and is subject to review before distribution.
     </div>
     }
-
-    @if (!overlayMode) {
-    <!-- Impact Summary -->
-    <section class="brief-section">
-      <h2><i class="fas fa-chart-bar me-2"></i>Impact Summary</h2>
-      <p>{{ brief!.impactSummary }}</p>
-    </section>
-
-    <!-- Congestion Windows -->
-    @if (project?.congestionWindows && project!.congestionWindows!.length) {
-    <section class="brief-section">
-      <h2><i class="fas fa-clock me-2" aria-hidden="true"></i>Peak Congestion Windows</h2>
-      <ul>
-        <li *ngFor="let window of project!.congestionWindows">{{ window }}</li>
-      </ul>
-    </section>
-    }
-
-    <!-- Detour Suggestions -->
-    <section class="brief-section">
-      <h2><i class="fas fa-route me-2"></i>Suggested Detours</h2>
-      @if (brief!.detourSuggestions && brief!.detourSuggestions.length) {
-      <ul>
-        <li *ngFor="let detour of brief!.detourSuggestions">{{ detour }}</li>
-      </ul>
-      }
-    </section>
-
-    <!-- Public Notice -->
-    <section class="brief-section public-notice-section">
-      <div class="section-header-row">
-        <h2><i class="fas fa-bullhorn me-2" aria-hidden="true"></i>Draft Public Notice</h2>
-        <button kendoButton class="btn btn-secondary btn-sm no-print" (click)="copyPublicNotice()" kendoTooltip
-          title="Copy to clipboard">
-          <i class="fas fa-copy me-1" aria-hidden="true"></i>Copy
-        </button>
-      </div>
-      <pre class="public-notice-text">{{ brief!.publicNotice }}</pre>
-    </section>
-
-    <p class="disclaimer">
-      <i class="fas fa-circle-info me-1" aria-hidden="true"></i>
-      This brief was AI-generated based on project data and is subject to review before distribution.
-    </p>
-    }
+  </div>
+</main>

@@ -2,6 +2,7 @@ from promptflow import tool
 import requests
 from datetime import datetime, timezone
 import math
+import re
 
 
 AZURE_ROUTE_POST_URL = "https://atlas.microsoft.com/route/directions?api-version=2025-01-01"
@@ -99,6 +100,123 @@ def summarize_alt_fc(fc: dict):
     return points, delay_sec, total_sec
 
 
+ROAD_FIELD_KEYS = (
+    "roadName",
+    "displayRoadName",
+    "street",
+    "streetName",
+    "name",
+    "routeNumbers",
+    "roadNumbers",
+    "towardsRoadName",
+)
+
+
+TEXT_FIELD_KEYS = (
+    "message",
+    "instruction",
+    "verbalMessage",
+    "displayText",
+    "formattedText",
+)
+
+
+def normalize_road_name(value):
+    if isinstance(value, list):
+        for item in value:
+            normalized = normalize_road_name(item)
+            if normalized:
+                return normalized
+        return None
+    if not isinstance(value, str):
+        return None
+    cleaned = re.sub(r"\s+", " ", value).strip(" ,.;:-")
+    if not cleaned:
+        return None
+    if cleaned.lower() in {"continue", "straight", "north", "south", "east", "west"}:
+        return None
+    return cleaned
+
+
+def extract_road_name_from_text(text):
+    if not isinstance(text, str):
+        return None
+    patterns = (
+        r"\b(?:on|onto|to|toward|towards|via|merge onto|take|follow)\s+([A-Z0-9][A-Za-z0-9.\- ]{1,40}(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Ln|Lane|Pkwy|Parkway|Way|Ct|Court|Pl|Place|Hwy|Highway|Route|Rte|Interstate|I-\d+[A-Z]?|US-\d+|OH-\d+))\b",
+        r"\b([A-Z0-9][A-Za-z0-9.\- ]{1,40}(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Ln|Lane|Pkwy|Parkway|Way|Ct|Court|Pl|Place|Hwy|Highway|Route|Rte|Interstate|I-\d+[A-Z]?|US-\d+|OH-\d+))\b",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if match:
+            return normalize_road_name(match.group(1))
+    return None
+
+
+def iter_instruction_dicts(obj):
+    if isinstance(obj, dict):
+        if any(key in obj for key in ROAD_FIELD_KEYS + TEXT_FIELD_KEYS):
+            yield obj
+        for value in obj.values():
+            yield from iter_instruction_dicts(value)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from iter_instruction_dicts(item)
+
+
+def collect_route_roads(route_like):
+    roads = []
+    seen = set()
+    for instruction in iter_instruction_dicts(route_like):
+        candidate = None
+        for key in ROAD_FIELD_KEYS:
+            candidate = normalize_road_name(instruction.get(key))
+            if candidate:
+                break
+        if not candidate:
+            for key in TEXT_FIELD_KEYS:
+                candidate = extract_road_name_from_text(instruction.get(key))
+                if candidate:
+                    break
+        if not candidate:
+            continue
+        dedupe_key = candidate.lower()
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        roads.append(candidate)
+    return roads
+
+
+def build_route_label(route_like, detour_number=0, is_primary=False):
+    roads = collect_route_roads(route_like)
+    if roads:
+        suffix = roads[0] if len(roads) == 1 else f"{roads[0]} / {roads[1]}"
+        prefix = "Primary" if is_primary else f"Detour {detour_number}"
+        return f"{prefix} via {suffix}"
+    if is_primary:
+        return "Primary"
+    return f"Detour {detour_number}"
+
+
+def build_route_debug(route_like, label):
+    roads = collect_route_roads(route_like)
+    instructions = list(iter_instruction_dicts(route_like))
+    sample_instruction = {}
+    if instructions:
+        first = instructions[0]
+        sample_instruction = {
+            key: first.get(key)
+            for key in ROAD_FIELD_KEYS + TEXT_FIELD_KEYS
+            if first.get(key) is not None
+        }
+    return {
+        "label": label,
+        "road_candidates": roads[:5],
+        "instruction_count": len(instructions),
+        "first_instruction_fields": sample_instruction,
+    }
+
+
 # --------------------------
 # Ramer-Douglas-Peucker polyline simplification
 # --------------------------
@@ -182,6 +300,7 @@ def analyze_roadwork_timeframe(
     }
 
     results = {}
+    debug = {}
 
     for label, depart_time in times.items():
         body = {
@@ -191,7 +310,7 @@ def analyze_roadwork_timeframe(
                 waypoint_feature(tail_lon, tail_lat, 1)
             ],
             "optimizeRoute": "fastestWithTraffic",
-            "routeOutputOptions": ["routePath"],
+            "routeOutputOptions": ["routePath","itinerary"],
             "maxRouteCount": 4,
             "travelMode": travel_mode,
             "departureTime": depart_time,
@@ -216,6 +335,7 @@ def analyze_roadwork_timeframe(
             data = {"raw": resp.text}
 
         combined = []
+        route_debug = []
 
         for r in data.get("routes", []):
             if not isinstance(r, dict):
@@ -223,12 +343,16 @@ def analyze_roadwork_timeframe(
             points, delay_sec, total_sec = summarize_primary_route(r)
             if points and len(points) > 10:
                 points = rdp(points, epsilon=0.0001)
+            is_primary = len(combined) == 0
+            detour_number = len(combined)
+            route_label = build_route_label(r, detour_number=detour_number, is_primary=is_primary)
             combined.append({
-                "label": "Primary" if len(combined) == 0 else f"Detour {len(combined)}",
+                "label": route_label,
                 "delay_min": round((delay_sec or 0) / 60, 1),
                 "total_min": round((total_sec or 0) / 60, 1),
                 "polyline": points
             })
+            route_debug.append(build_route_debug(r, route_label))
 
         for idx, fc in enumerate(data.get("alternativeRoutes", [])):
             if not isinstance(fc, dict):
@@ -236,13 +360,16 @@ def analyze_roadwork_timeframe(
             points, delay_sec, total_sec = summarize_alt_fc(fc)
             if points and len(points) > 10:
                 points = rdp(points, epsilon=0.0001)
-            label_text = "Primary" if len(combined) == 0 and idx == 0 else f"Detour {len(combined)}"
+            is_primary = len(combined) == 0 and idx == 0
+            detour_number = len(combined)
+            label_text = build_route_label(fc, detour_number=detour_number, is_primary=is_primary)
             combined.append({
                 "label": label_text,
                 "delay_min": round((delay_sec or 0) / 60, 1),
                 "total_min": round((total_sec or 0) / 60, 1),
                 "polyline": points
             })
+            route_debug.append(build_route_debug(fc, label_text))
 
         if not combined:
             err_obj = data.get("error")
@@ -255,6 +382,7 @@ def analyze_roadwork_timeframe(
             }]
         else:
             results[label] = combined
+        debug[label] = route_debug
 
     # --------------------------
     # Weather
@@ -305,6 +433,7 @@ def analyze_roadwork_timeframe(
         "weather": weather_block,
         "time_window": f"{times['Start']} to {times['End']}",
         "work_details": roadwork_details,
+        "debug_route_labels": debug,
 
         # LLM-only summary fields (no polylines) — passed to predict_impact
         "start_delay_min": start_routes[0]["delay_min"] if start_routes else 0,

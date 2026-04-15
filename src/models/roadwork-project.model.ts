@@ -11,6 +11,8 @@ export interface DetourRoute {
 
 export interface ImpactDetours {
   routes?: DetourRoute[];
+  startRoutes?: DetourRoute[];
+  endRoutes?: DetourRoute[];
 }
 
 export interface RoadworkProject {

@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using RoadworkPlanner.Api.Data;
 using RoadworkPlanner.Api.Features.Auth;
 using RoadworkPlanner.Api.Features.Projects;
+using RoadworkPlanner.Api.Services.AiAssistant;
 using RoadworkPlanner.Api.Services.AzureMaps;
 using RoadworkPlanner.Api.Services.ImpactPredictor;
 
@@ -16,10 +17,23 @@ using RoadworkPlanner.Api.Services.ImpactPredictor;
 
 // Move this class to the end of the file, after all top-level statements
 
-var rootEnvPath = Path.Combine(Directory.GetCurrentDirectory(), "..", ".env");
-if (File.Exists(rootEnvPath))
+var envCandidates = new[]
 {
-    Env.Load(rootEnvPath);
+    Path.Combine(Directory.GetCurrentDirectory(), ".env"),
+    Path.Combine(Directory.GetCurrentDirectory(), "backend", ".env"),
+    Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", ".env")),
+    Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "backend", ".env"))
+}
+.Where(File.Exists)
+.Distinct(StringComparer.OrdinalIgnoreCase)
+.ToList();
+
+if (envCandidates.Count > 0)
+{
+    foreach (var envPath in envCandidates)
+    {
+        Env.Load(envPath);
+    }
 }
 else
 {
@@ -89,6 +103,19 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton(azureMapsOptions);
 builder.Services.AddHttpClient<AzureMapsRoutingService>();
 
+var azureOpenAiOptions = new AzureOpenAiOptions
+{
+    Endpoint = Environment.GetEnvironmentVariable("AZURE_OPENAI_ENDPOINT") ?? string.Empty,
+    Deployment = Environment.GetEnvironmentVariable("AZURE_OPENAI_DEPLOYMENT") ?? string.Empty,
+    ApiVersion = Environment.GetEnvironmentVariable("AZURE_OPENAI_API_VERSION") ?? "2025-01-01-preview",
+    ApiKey = Environment.GetEnvironmentVariable("AZURE_OPENAI_API_KEY") ?? string.Empty
+};
+builder.Services.AddSingleton(azureOpenAiOptions);
+builder.Services.AddHttpClient<ProjectAssistantService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+
 // Impact Predictor (Azure ML)
 var impactPredictorOptions = new ImpactPredictorOptions
 {
@@ -110,6 +137,10 @@ var app = builder.Build();
 if (string.IsNullOrWhiteSpace(azureMapsOptions.SubscriptionKey))
 {
     app.Logger.LogWarning("AZURE_MAPS_KEY is not configured. Segment and detour automation endpoints will return 503 until configured.");
+}
+if (!azureOpenAiOptions.IsConfigured)
+{
+    app.Logger.LogWarning("Azure OpenAI is not configured. AI assistant endpoints will return 503 until configured.");
 }
 
 app.UseExceptionHandler();
@@ -290,6 +321,41 @@ app2.MapPost("/predict", async Task<IResult>
     .WithName("PredictImpact")
     .WithSummary("Test the Azure ML impact predictor directly")
     .WithDescription("Calls the Azure ML scoring endpoint with the supplied coordinates and returns the raw impact prediction output.");
+
+var aiGroup = app.MapGroup("/api/ai").WithTags("AI");
+
+aiGroup.MapPost("/project-assistant", async Task<IResult> (
+    ProjectAssistantRequest request,
+    IRoadworkProjectsRepository repository,
+    ProjectAssistantService assistantService,
+    CancellationToken cancellationToken) =>
+{
+    if (!assistantService.IsConfigured)
+    {
+        return TypedResults.Problem(
+            title: "Azure OpenAI is not configured",
+            detail: "Set AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_DEPLOYMENT, AZURE_OPENAI_API_VERSION, and AZURE_OPENAI_API_KEY in your environment or .env file.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    if (string.IsNullOrWhiteSpace(request.ProjectId) || string.IsNullOrWhiteSpace(request.Mode))
+    {
+        return TypedResults.BadRequest("projectId and mode are required.");
+    }
+
+    var project = await repository.GetByIdAsync(request.ProjectId, cancellationToken);
+    if (project is null)
+    {
+        return TypedResults.NotFound();
+    }
+
+    var response = await assistantService.GenerateAsync(project, request, cancellationToken);
+    return response is null
+        ? TypedResults.Problem("The AI assistant could not generate a response.", statusCode: StatusCodes.Status502BadGateway)
+        : TypedResults.Ok(response);
+})
+.WithName("ProjectAssistant")
+.WithSummary("Generate project-specific AI assistance for explanations, communications, comparison, and copilot Q&A");
 
 
 static async Task<UpsertRoadworkProjectRequest> EnrichWithImpactPrediction(

@@ -19,6 +19,9 @@ import { DetourService } from 'src/services/detour.service';
 import { RoadworkProject } from 'src/models/roadwork-project.model';
 import { DetourRequest, DetourResponse } from 'src/models/detour.model';
 import { environment } from 'src/environments/environment';
+import { ProjectAiService } from 'src/services/project-ai.service';
+import { ProjectAiResponse } from 'src/models/project-ai-response.model';
+import { BrowserVoiceService } from 'src/services/browser-voice.service';
 
 interface GeoJSONFeature {
   type: 'Feature';
@@ -73,6 +76,10 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   showTraffic = signal(false);
   showIncidents = signal(false);
   showAlternatives = signal(false);
+  mapInsight = signal<ProjectAiResponse | null>(null);
+  mapInsightLoading = signal(false);
+  mapInsightError = signal('');
+  mapInsightSpeaking = signal(false);
 
   private map!: atlas.Map;
   private dataSource!: atlas.source.DataSource;
@@ -88,7 +95,9 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   constructor(
     private readonly detourService: DetourService,
-    private readonly routingService: AzureMapsRoutingService
+    private readonly routingService: AzureMapsRoutingService,
+    private readonly projectAiService: ProjectAiService,
+    private readonly voiceService: BrowserVoiceService
   ) { }
 
   ngAfterViewInit(): void {
@@ -113,6 +122,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   ngOnDestroy(): void {
     this.routeLoadSub?.unsubscribe();
     this.detourSub?.unsubscribe();
+    this.voiceService.stopSpeaking();
     this.map?.dispose();
   }
 
@@ -143,6 +153,10 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     return this.currentProject;
   }
 
+  get canSpeak(): boolean {
+    return this.voiceService.canSpeak;
+  }
+
   get primaryDetourSummary(): RenderedDetourRoute | null {
     const project = this.currentProject;
     if (!project) {
@@ -158,9 +172,63 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   focusProjectFromList(project: RoadworkProject): void {
     this.currentProject = this.findProjectById(project.id) ?? project;
+    this.mapInsight.set(null);
+    this.mapInsightError.set('');
+    this.mapInsightSpeaking.set(false);
     this.loadLiveTravelTime(this.currentProject);
     this.ensureDetours(this.currentProject);
     this.updateData();
+  }
+
+  explainCurrentMap(): void {
+    const project = this.currentProject;
+    if (!project?.id) {
+      this.mapInsightError.set('Select a project on the map first.');
+      return;
+    }
+
+    this.mapInsightLoading.set(true);
+    this.mapInsightError.set('');
+
+    this.projectAiService.generate(project.id, 'map', {
+      question: this.buildMapExplainerPrompt(project)
+    }).subscribe({
+      next: (response) => {
+        this.mapInsight.set(response);
+        this.mapInsightLoading.set(false);
+        if (this.canSpeak) {
+          this.speakMapInsight();
+        }
+      },
+      error: () => {
+        this.mapInsightError.set('Map insights are unavailable right now. Please try again.');
+        this.mapInsightLoading.set(false);
+      }
+    });
+  }
+
+  speakMapInsight(): void {
+    const insight = this.mapInsight();
+    if (!insight) {
+      this.mapInsightError.set('Generate map insights first so there is something to read aloud.');
+      return;
+    }
+
+    const text = [
+      insight.summary ?? insight.answer ?? '',
+      insight.items?.length ? `Key observations: ${insight.items.join('. ')}.` : '',
+      insight.recommendation ? `Recommended action: ${insight.recommendation}.` : ''
+    ].filter(Boolean).join(' ');
+
+    this.mapInsightError.set('');
+    this.voiceService.speak(text, {
+      onStart: () => this.mapInsightSpeaking.set(true),
+      onEnd: () => this.mapInsightSpeaking.set(false),
+      onError: () => {
+        this.mapInsightSpeaking.set(false);
+        this.mapInsightError.set('Audio playback is unavailable right now.');
+      }
+    });
   }
 
   private syncProjects(): void {
@@ -190,6 +258,9 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     const nextId = nextProject?.id ?? null;
 
     this.currentProject = nextProject;
+    this.mapInsight.set(null);
+    this.mapInsightError.set('');
+    this.mapInsightSpeaking.set(false);
 
     if (!nextProject) {
       this.liveTravelTimeMinutes.set(null);
@@ -332,6 +403,20 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   private getMapStyle(): string {
     return this.theme === 'dark' ? 'night' : 'road';
+  }
+
+  private buildMapExplainerPrompt(project: RoadworkProject): string {
+    const visibleRoutes = this.getVisibleDetourRoutes(project)
+      .map(route => `${route.label}: ${route.totalMinutes} minutes${route.distanceMiles ? `, ${route.distanceMiles} miles` : ''}`)
+      .join(' | ');
+
+    return [
+      `Explain the currently visible map view for ${project.projectName}.`,
+      `Traffic overlay visible: ${this.showTraffic()}.`,
+      `Incident overlay visible: ${this.showIncidents()}.`,
+      `Alternative detours visible: ${this.showAlternatives()}.`,
+      visibleRoutes ? `Visible route summaries: ${visibleRoutes}.` : 'No detour routes are currently visible.'
+    ].join(' ');
   }
 
   private loadBlockedSegments(projects: RoadworkProject[]): void {
@@ -548,9 +633,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
       ));
 
-      if (index === 0) {
-        this.addTravelPill(route, true);
-      }
+      this.addTravelPill(route, index === 0, index);
     });
 
     const data = this.dataSource.toJson();
@@ -567,7 +650,9 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   private addEndpointMarkers(segment: BlockedSegment): void {
     const startCoord = segment.coords[0];
     const endCoord = segment.coords[segment.coords.length - 1];
-    const midpoint = getMidpointAlongLine(segment.coords);
+    const { startAnchor, endAnchor } = getDetourAnchors(segment.coords);
+    const startRotation = getEndcapRotation(startCoord, segment.coords[1] ?? endCoord);
+    const endRotation = getEndcapRotation(segment.coords[segment.coords.length - 2] ?? startCoord, endCoord);
 
     const headMarker = new atlas.HtmlMarker({
       htmlContent: `
@@ -576,8 +661,9 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
           <span class="map-pin-label">Start</span>
         </div>
       `,
-      position: startCoord,
+      position: startAnchor,
       anchor: 'center',
+      pixelOffset: [0, -2],
       draggable: false,
     });
 
@@ -588,35 +674,51 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
           <span class="map-pin-label">End</span>
         </div>
       `,
-      position: endCoord,
+      position: endAnchor,
       anchor: 'center',
+      pixelOffset: [0, 2],
       draggable: false,
     });
 
-    const workzoneMarker = new atlas.HtmlMarker({
+    const startWorkzoneMarker = new atlas.HtmlMarker({
       htmlContent: `
-        <div class="map-workzone-beacon" aria-label="Work zone">
+        <div class="map-workzone-endcap map-workzone-endcap-start" style="--endcap-rotation:${startRotation}deg;" aria-label="Work zone start point">
           <img src="assets/construction-icon.svg" alt="" />
         </div>
       `,
-      position: midpoint,
+      position: startCoord,
       anchor: 'center',
+      pixelOffset: [0, 0],
+      draggable: false,
+    });
+
+    const endWorkzoneMarker = new atlas.HtmlMarker({
+      htmlContent: `
+        <div class="map-workzone-endcap map-workzone-endcap-end" style="--endcap-rotation:${endRotation}deg;" aria-label="Work zone end point">
+          <img src="assets/construction-icon.svg" alt="" />
+        </div>
+      `,
+      position: endCoord,
+      anchor: 'center',
+      pixelOffset: [0, 0],
       draggable: false,
     });
 
     this.map.markers.add(headMarker);
     this.map.markers.add(tailMarker);
-    this.map.markers.add(workzoneMarker);
-    this.detourMarkers.push(headMarker, tailMarker, workzoneMarker);
+    this.map.markers.add(startWorkzoneMarker);
+    this.map.markers.add(endWorkzoneMarker);
+    this.detourMarkers.push(headMarker, tailMarker, startWorkzoneMarker, endWorkzoneMarker);
   }
 
-  private addTravelPill(route: RenderedDetourRoute, isPrimary: boolean): void {
+  private addTravelPill(route: RenderedDetourRoute, isPrimary: boolean, routeIndex = 0): void {
     const midpoint = getMidpointAlongLine(route.polyline);
     const textColor = isPrimary ? '#1f2937' : '#516071';
     const iconColor = isPrimary ? '#1a73e8' : '#7f9bb8';
     const distanceMarkup = route.distanceMiles
       ? `<div class="travel-pill-distance">${route.distanceMiles} miles</div>`
       : '';
+    const pillOffsetY = isPrimary ? -6 : -(16 + routeIndex * 18);
 
     const marker = new atlas.HtmlMarker({
       htmlContent: `
@@ -632,7 +734,7 @@ export class ImpactMapComponent implements AfterViewInit, OnChanges, OnDestroy {
       `,
       position: midpoint,
       anchor: 'bottom',
-      pixelOffset: [0, -6],
+      pixelOffset: [0, pillOffsetY],
       draggable: false,
     });
 
@@ -894,6 +996,13 @@ function extendPointFromSegment(
     anchor[0] + (dx / length) * distance,
     anchor[1] + (dy / length) * distance,
   ];
+}
+
+function getEndcapRotation(from: [number, number], to: [number, number]): number {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+  return angle - 90;
 }
 
 function buildBufferedLinePolygon(points: [number, number][], bufferDegrees: number): [number, number][] {
